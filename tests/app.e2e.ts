@@ -87,6 +87,17 @@ await run(async () => {
     await page.keyboard.press('F8');
     assert.deepEqual(await visible(), [true, true, true]);
   });
+  await step('the smallest window still shows everything in the top bar', async () => {
+    const size = await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]!; const before = window.getSize(); window.setSize(700, 600); return before; });
+    await page.waitForFunction(() => innerWidth <= 700);
+    const lost = await page.evaluate(() => [...document.querySelectorAll('.top > *')].filter((item) => {
+      const { left, right, width } = item.getBoundingClientRect();
+      return getComputedStyle(item).display !== 'none' && item.textContent && (width < 10 || left < 0 || right > innerWidth);
+    }).map((item) => item.textContent));
+    assert.deepEqual(lost, []);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-small.png') });
+    await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0]!.setSize(width!, height!), size);
+  });
   await step('a preamble and settings for every document', async () => {
     await page.locator('header button', { hasText: 'Document' }).click();
     const boxes = page.locator('dialog textarea');
