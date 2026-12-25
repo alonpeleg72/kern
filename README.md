@@ -134,7 +134,8 @@ paragraph, theorem, table, box and algorithm by its own first letter: an English
 ## macOS and Linux
 
 `.github/workflows/build.yml` tests Kern and makes installers for Windows, macOS and Linux (Actions > Build > Run
-workflow). Only Windows has been tried so far. The macOS app is not signed.
+workflow). All three pass the same tests, also as packaged apps. The macOS app is for Apple
+processors (M1 and later) and has no Apple certificate, so macOS asks for confirmation in System Settings > Privacy & Security.
 
 ## Bundled work of others
 
