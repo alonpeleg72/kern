@@ -1,8 +1,8 @@
 # Kern
 
 A visual text editor in the spirit of Word and LyX that typesets with [Typst](https://typst.app). You write on the
-left; the real typeset pages appear on the right as you type. Hebrew and right-to-left text work throughout, and
-everything works without an internet connection.
+left; the real typeset pages appear on the right as you type. English and Hebrew work side by side with nothing to
+switch, LaTeX works even where Typst has no counterpart, and all of it works without an internet connection.
 
 ## Installing
 
@@ -19,21 +19,21 @@ npm install
 npm start           # build and run
 npm run dev         # run with hot reload of the editor
 npm test            # compiles every feature with the real Typst compiler
-npm run test:app    # drives the built app, offline (after npm run build)
+npm run test:app    # drives the built app, offline, and crashes it (after npm run build)
 npm run typecheck
 npm run dist        # make the installer
 ```
 
 | Folder | Contents |
 | --- | --- |
-| `backend/` | The desktop side: window and dialogs (`main.ts`), file I/O (`files.ts`), compilation (`compiler.ts`, run in its own process) |
+| `backend/` | The desktop side: window and dialogs (`main.ts`), file I/O (`files.ts`, `typst-files.ts`), recovery files (`recovery.ts`), compilation (`compiler.ts`) and TeX (`latex/`), run in their own process |
 | `frontend/src/features/` | **One file per feature**: its editor node, how it is written in Typst, its options, its buttons |
-| `frontend/src/core/` | Generating Typst (`generate.ts`), LaTeX to Typst math (`latex.ts`), document settings, and the feature contract (`feature.ts`) |
+| `frontend/src/core/` | Generating Typst (`generate.ts`), math (`math.ts`, `latex.ts`, `mathjax.ts`), opening Typst (`import-typst.ts`), document settings, and the feature contract (`feature.ts`) |
 | `frontend/src/core/prelude.typ` | How boxes, theorems, code and algorithms look, written in Typst |
 | `frontend/src/ui/` | Toolbar, menus, options bar, dialogs, preview |
 | `shared/app.ts` | The app's name, file extension, and `Desktop`: everything the two sides say to each other |
-| `assets/` | Shipped with the app: Hebrew fonts, the CeTZ drawing package, the tour |
-| `tools/` | Scripts that made `assets/fonts` and `assets/typst` |
+| `assets/` | Shipped with the app: Hebrew fonts, Typst packages, the TeX engine, the tour |
+| `tools/` | Scripts that made `assets/fonts`, `assets/typst`, `assets/latex`, and the icons from `build/logo.svg` |
 
 - **Add a theorem kind:** one line in `ENVIRONMENTS`, in `features/environments.ts`.
 - **Add an option to a box, table, code block…:** one entry in that feature's `FIELDS`. The options bar, saving and
@@ -41,8 +41,8 @@ npm run dist        # make the installer
 - **Add a feature:** write a file like `features/boxes.ts` and list it in `features/index.ts`. The menu, toolbar,
   shortcuts and options bar pick it up. A test fails if a node has no Typst rule or two shortcuts collide.
 - **Change how something looks in print:** `core/prelude.typ`.
-- **Update CeTZ:** change the version in `BUNDLED_PACKAGES` (`backend/compiler.ts`) and `CETZ_IMPORT`
-  (`features/drawing.ts`), then `node tools/vendor-typst-packages.ts`. It must support the bundled Typst (0.14.2).
+- **Add or update a Typst package:** change `PACKAGES` in `tools/vendor-typst-packages.ts` and run it. It must support the
+  bundled Typst (0.14.2). Drawings use the CeTZ version in `CETZ_IMPORT` (`features/drawing.ts`).
 
 ## The plan and its status
 
@@ -57,18 +57,90 @@ npm run dist        # make the installer
 | | Photos, floats with captions; tables; algorithms; emojis | `figures.ts`, `tables.ts`, `code.ts`, `symbols.ts` |
 | | Quotes, footnotes, bibliography, cross-references | `layout.ts`, `references.ts` |
 | 0.5 | Desktop app, offline drawing, Hebrew italics | `backend/`, `assets/` |
+| 0.6 | English without switching; all of LaTeX; opening `.typ`; more Typst packages; recovery files; views; dark theme | `core/`, `backend/latex/`, `assets/` |
 
-## Known limits
+## Unsaved work is safe
 
-- A few LaTeX math commands have no Typst counterpart (such as `\boxed`; use a Math box). They are reported below the
-  preview and the rest of the document still compiles.
-- Other Typst packages used in a Raw Typst block are downloaded the first time, unlike CeTZ.
-- An exported `.typ` file needs the fonts in `assets/fonts` installed to look the same elsewhere. PDFs carry their fonts.
-- The editor writes `.typ` files but does not open them.
-- Only the Windows version has been built and tried. The settings for macOS and Linux in `electron-builder.yml` are untested.
+While `Lecture.krnm` has changes that are not saved, a copy with them is kept in the same folder as
+`Lecture.recovery.krnm`, written two seconds after you stop typing and at least every ten seconds while you go on. It is an
+ordinary Kern document. Saving removes it.
+
+After a crash or a power cut, Kern offers it when it starts or when you open the document; **File > Recover unsaved work**
+lists all there is, and **File > Show the recovery file** opens its folder. A document that was never saved has no folder
+yet: its copy is in `Documents/Kern recovery`. So is the copy of a document in a folder that cannot be written to. Work you
+choose not to keep goes to the recycle bin.
+
+## What is on screen
+
+**Editor** (F7), **Side by side** (F8) or **Pages** (F9), at the top right. **Typst source** shows the code Kern generates in
+place of the pages.
+
+## Dark, from the start
+
+Kern opens dark: bars, menus, dialogs, the paper you write on and the typeset pages. **☀ / ☾** at the top right switches to
+light and back, and **Dark pages** shows only the typeset pages white, as they will print. Both are remembered. This is only
+how the screen looks: documents, PDFs and prints are not affected. On dark paper colours keep their hue with the brightness
+turned around, photos keep their colours, and SVG images, being mostly plots and diagrams, are recoloured with the page.
+
+## Formulas
+
+They are typed as in LyX. `\sqrt` and Space makes a root and goes into it; Space again leaves it. The part you are in is
+framed and the parts around it have corner marks; empty parts are boxes. Tab goes to the next part, Enter leaves the
+formula. **Alt+M** and a letter inserts a structure (F fraction, S root, R n-th root, U sum, I integral, G and a letter for
+Greek); **Shortcuts** lists them all.
+
+## Your preamble and defaults, everywhere
+
+**Document** has two preamble boxes. One belongs to the document. The other, **Mine, in every document**, is used in all of
+them, old and new; if both define the same command, the document's definition counts. Each saved document carries a copy of
+your preamble, so it also works for whoever you send it to (and they can read it). A preamble that arrives with someone
+else's document becomes part of that document only.
+
+**Make these my defaults** starts every new document with the settings shown. Existing documents keep their look until you
+press **Use my defaults** in them.
+
+## LaTeX in Kern
+
+LaTeX works in Kern whether or not Typst has a counterpart, without a connection. The best way is chosen for each
+formula:
+
+1. **Typst's own math**, whenever it means exactly the same.
+2. **MathJax** draws what Typst cannot write: `\boxed`, `\ce{2H2 + O2 -> 2H2O}`, `\cancelto`, proof trees… A test goes
+   over every command MathJax has.
+3. **TeX itself** does the rest. A real TeX engine is inside Kern.
+
+- **Insert > LaTeX** (Ctrl+Shift+T) takes any LaTeX: TikZ, `tikzcd`, plots, circuits, `\chemfig`, tables, a whole document.
+- **Document settings > LaTeX** holds your own `\newcommand`s and `\usepackage`s, for formulas and LaTeX blocks alike.
+- The engine inside has the common packages. If a document needs another one and MiKTeX or TeX Live is installed, Kern
+  asks once whether it may use it. Without one, the missing package is named below the preview.
+- Pieces drawn by MathJax and TeX are vector pictures: sharp at any size, but their text cannot be selected in the PDF.
+
+## Languages
+
+There is no language to switch. A document is English or Hebrew according to what is written in it, and so is every
+paragraph, theorem, table, box and algorithm by its own first letter: an English theorem in a Hebrew document says
+"Theorem" and runs from left to right. **Document settings** can fix the language instead.
+
+## Typst files
+
+- **File > Open** also opens `.typ` files, as a new document. Text, headings, lists, formulas, code, links, notes and
+  pictures become ordinary, editable ones; everything else is kept as it is in Raw Typst blocks, so nothing is lost.
+- **File > Export Typst** writes the file and, next to it, a folder with its pictures and fonts. The first line says how
+  to compile it.
+- These packages work offline in Raw Typst blocks, in the versions listed in `assets/typst/packages.json`: cetz,
+  cetz-plot, lilaq, fletcher, finite, physica, unify, zero, zap, quill, chemformula, alchemist, curryst, showybox, codly.
+  Any other one is downloaded the first time it is used.
+
+## macOS and Linux
+
+`.github/workflows/build.yml` tests Kern and makes installers for Windows, macOS and Linux (Actions > Build > Run
+workflow). Only Windows has been tried so far. The macOS app is not signed.
 
 ## Bundled work of others
 
-Fonts: David Libre, Frank Ruhl Libre, Miriam Libre and Heebo (SIL Open Font License); the italics are slanted from them
-by `tools/make-hebrew-fonts.py`. CeTZ (LGPL 3.0) and oxifmt (MIT or Apache 2.0), with only their import paths changed.
-Licences are next to each.
+- **Hebrew fonts:** David Libre, Frank Ruhl Libre, Miriam Libre and Heebo (SIL Open Font License); the italics are
+  slanted from them by `tools/make-hebrew-fonts.py`.
+- **Typst packages:** each with its own licence next to it, and only its import paths changed.
+- **TeX engine, LaTeX packages and fonts** (`assets/latex`): LaTeX Project Public License and the licences of the packages;
+  the engine is the one of node-tikzjax. The Computer Modern outlines are the BaKoMa fonts.
+- **MathJax** (Apache 2.0) and **opentype.js** (MIT), built into the app.

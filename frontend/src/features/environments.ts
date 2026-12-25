@@ -1,7 +1,7 @@
 // Theorem-like environments. To add one, add a line to ENVIRONMENTS.
 import { Node, mergeAttributes } from '@tiptap/core';
 import { LABEL_FIELD, fieldAttributes, type Feature, type Field } from '../core/feature.ts';
-import { args, color, str } from '../core/typst.ts';
+import { args, color, plainText, str } from '../core/typst.ts';
 
 interface Environment { en: string; he: string; accent?: string; italic?: boolean; numbered?: boolean; qed?: boolean }
 
@@ -10,7 +10,7 @@ export const ENVIRONMENTS: Record<string, Environment> = {
   lemma: { en: 'Lemma', he: 'למה', accent: '#1098ad', italic: true },
   proposition: { en: 'Proposition', he: 'טענה', accent: '#0ca678', italic: true },
   corollary: { en: 'Corollary', he: 'מסקנה', accent: '#37b24d', italic: true },
-  definition: { en: 'Definition', he: 'הגדרה', accent: '#7048e8' },
+  definition: { en: 'Definition', he: 'הגדרה', accent: '#c2255c' },
   example: { en: 'Example', he: 'דוגמה', accent: '#f08c00' },
   exercise: { en: 'Exercise', he: 'תרגיל', accent: '#e8590c' },
   solution: { en: 'Solution', he: 'פתרון', numbered: false },
@@ -51,9 +51,10 @@ export const environments: Feature = {
     environment(node, ctx) {
       const { kind, title, numbered, accent, plain } = node.attrs ?? {};
       const env = ENVIRONMENTS[kind] ?? fallback;
-      return `#environment(${[
+      // An English theorem is a "Theorem" also in a Hebrew document, and the other way round.
+      return ctx.directed(plainText(node), () => `#environment(${[
         str(ctx.settings.separateEnvCounters ? `env-${kind}` : 'env'),
-        `[${ctx.settings.lang === 'he' ? env.he : env.en}]`,
+        `[${ctx.dir === 'rtl' ? env.he : env.en}]`,
         args({
           title: title ? `[${ctx.rich(title)}]` : undefined,
           numbered: numbered && env.numbered !== false ? undefined : 'false',
@@ -61,7 +62,7 @@ export const environments: Feature = {
           italic: env.italic ? 'true' : undefined,
           qed: env.qed ? 'true' : undefined,
         }),
-      ].filter(Boolean).join(', ')})[\n${ctx.blocks(node.content)}\n]${ctx.label(node)}`;
+      ].filter(Boolean).join(', ')})[\n${ctx.blocks(node.content)}\n]${ctx.label(node)}`);
     },
   },
   config: { environment: { title: 'Environment', fields: FIELDS } },

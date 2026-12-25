@@ -14,6 +14,7 @@ export function setActiveField(field: MathfieldElement | null, leaving?: Mathfie
 }
 
 const DELIMITERS = [['pmatrix', '( )'], ['bmatrix', '[ ]'], ['vmatrix', '| |'], ['Vmatrix', '‖ ‖'], ['Bmatrix', '{ }'], ['matrix', 'none']] as const;
+const TEXT = '\\text{#0}';
 const slot = '\\placeholder{}';
 
 /** [button, tooltip, LaTeX]. #@ is the selection or the item before the cursor, #? an empty slot. */
@@ -25,7 +26,7 @@ const TEMPLATES: [string, string, string][] = [
   ['{ ⋮', 'Cases', `\\begin{cases}${slot} & ${slot}\\\\ ${slot} & ${slot}\\end{cases}`],
   ['= ⋮', 'Aligned equations', `\\begin{aligned}${slot} &= ${slot}\\\\ &= ${slot}\\end{aligned}`],
   ['x̄', 'Overline', '\\overline{#0}'], ['vec', 'Vector', '\\vec{#0}'], ['x̂', 'Hat', '\\hat{#0}'], ['⏟', 'Brace below', '\\underbrace{#0}_{#?}'],
-  ['טקסט', 'Text, also Hebrew  \\text', '\\text{#0}'],
+  ['Text', 'Words inside a formula  \\text', TEXT],
 ];
 const TABLE_COMMANDS = [['+row', 'Add row', 'addRowAfter'], ['+col', 'Add column', 'addColumnAfter'], ['−row', 'Delete row', 'removeRow'], ['−col', 'Delete column', 'removeColumn']] as const;
 
@@ -42,10 +43,13 @@ async function insertMatrix() {
 export function createMathBar(): HTMLElement {
   const button = (icon: string, title: string, run: () => void) => h('button', { type: 'button', title, onpointerdown: keepFocus, onmousedown: keepFocus, onclick: run }, icon);
   const bar = h('div', { class: 'math-bar', hidden: true },
-    ...TEMPLATES.map(([icon, title, latex]) => button(icon, title, () => active?.insert(latex, { focus: true, selectionMode: 'placeholder' }))),
+    ...TEMPLATES.map(([icon, title, latex]) => button(icon, title, () => {
+      if (latex === TEXT && active?.selectionIsCollapsed) active.executeCommand(['switchMode', 'text']);
+      else active?.insert(latex, { focus: true, selectionMode: 'placeholder' });
+    })),
     button('▦ Matrix', 'Matrix…', () => void insertMatrix()),
     ...TABLE_COMMANDS.map(([icon, title, command]) => button(icon, title, () => active?.executeCommand(command))),
-    h('small', {}, 'Type \\ for any symbol, e.g. \\alpha. Enter leaves the formula.'));
+    h('small', {}, 'Type \\ for anything, e.g. \\sqrt, then Space. Space leaves this part, Enter the formula.'));
   listeners.add((field) => { bar.hidden = !field; });
   return bar;
 }

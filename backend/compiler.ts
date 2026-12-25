@@ -1,17 +1,16 @@
 // Typst source + assets in, SVG/PDF out. Knows nothing about the editor.
 import { NodeCompiler } from '@myriaddreamin/typst-ts-node-compiler';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { isAssetName } from './files.ts';
 import type { CompileRequest, CompileResponse, Diagnostic, ExportFormat, PageBox } from '../shared/app.ts';
 
-/** Packages that ship with the app and work offline, with their place in assets/typst. */
-export const BUNDLED_PACKAGES: Record<string, string> = {
-  '@preview/cetz:0.4.2': '/cetz/src/lib.typ',
-  '@preview/oxifmt:1.0.0': '/oxifmt/lib.typ', // used by cetz
-};
+export const ASSETS = process.env.KERN_ASSETS ?? resolve(import.meta.dirname, '../assets');
 
-const ASSETS = process.env.KERN_ASSETS ?? resolve(import.meta.dirname, '../assets');
+/** Packages that ship with the app and work offline, with their place in assets/typst (tools/vendor-typst-packages.ts). */
+export const BUNDLED_PACKAGES: Record<string, string> = JSON.parse(readFileSync(join(ASSETS, 'typst/packages.json'), 'utf8'));
+
 const FONT_DIRS = [
   join(ASSETS, 'fonts'),
   'C:/Windows/Fonts',
@@ -26,8 +25,9 @@ const workspace = join(ASSETS, 'typst').replaceAll('\\', '/');
 const MAIN = `${workspace}/main.typ`; // exists only in memory
 
 /** Points imports of bundled packages at the local copies. Exported sources keep the public name. */
-export function localImports(source: string): string {
-  return Object.entries(BUNDLED_PACKAGES).reduce((text, [spec, path]) => {
+export function localImports(source: string, packages = BUNDLED_PACKAGES): string {
+  return Object.entries(packages).reduce((text, [spec, path]) => {
+    if (!source.includes(spec)) return text;
     const name = /\/(.+):/.exec(spec)![1]!;
     // A plain import of a package is called after the package; one of a file, after the file.
     return text.replace(new RegExp(`"${spec.replaceAll('.', '\\.')}"(?=([ \\t]*(?::|as\\b))?)`, 'g'), (_, named) => `"${path}"${named ? '' : ` as ${name}`}`);
@@ -48,7 +48,7 @@ function run({ source, assets }: CompileRequest) {
   typst.resetShadow();
   typst.mapShadow(MAIN, Buffer.from(localImports(source)));
   for (const [name, base64] of Object.entries(assets)) {
-    if (!/^[\w-]+\.\w+$/.test(name)) throw new Error(`Bad asset name: ${name}`);
+    if (!isAssetName(name) || existsSync(join(workspace, name.split('/')[0]!))) throw new Error(`Bad asset name: ${name}`);
     typst.mapShadow(`${workspace}/${name}`, Buffer.from(base64, 'base64'));
   }
   const output = typst.compile({ mainFilePath: MAIN });

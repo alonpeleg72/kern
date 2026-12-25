@@ -44,8 +44,8 @@ const BlockStyle = Extension.create({
     return [new Plugin({ props: { decorations: ({ doc }) => {
       const found: Decoration[] = [];
       doc.descendants((node, pos) => {
-        if (!/^(paragraph|heading|caption|bulletList|orderedList)$/.test(node.type.name) || node.attrs.dir) return;
-        const dir = detectDirection(node.textContent);
+        if (!/^(paragraph|heading|caption|bulletList|orderedList|environment|box|quote|float|table|algorithm)$/.test(node.type.name) || node.attrs.dir) return;
+        const dir = detectDirection(node.type.name === 'algorithm' ? node.textContent.replace(/\$[^$]*\$/g, '') : node.textContent);
         if (dir) found.push(Decoration.node(pos, pos + node.nodeSize, { dir }));
       });
       return DecorationSet.create(doc, found);

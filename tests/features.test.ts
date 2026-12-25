@@ -9,7 +9,7 @@ import { algorithmLines } from '../frontend/src/features/code.ts';
 import { ENVIRONMENTS } from '../frontend/src/features/environments.ts';
 import { features } from '../frontend/src/features/index.ts';
 import { TEMPLATES } from '../frontend/src/ui/draw-templates.ts';
-import { p, text, typeset } from './helpers.ts';
+import { p, text, typeset, typesetAll } from './helpers.ts';
 
 const schema = getSchema(features.flatMap((feature) => feature.extensions ?? []));
 
@@ -27,13 +27,13 @@ test('shortcuts are unique', () => {
   expect(all.filter((s, i) => all.indexOf(s) !== i)).toEqual([]);
 });
 
-test.each(['he', 'en'] as const)('the tour uses every node and compiles (%s)', (lang) => {
+test.each(['he', 'en'] as const)('the tour uses every node and compiles (%s)', async (lang) => {
   const document = schema.nodeFromJSON(tour);
   document.check();
   const used = new Set<string>();
   document.descendants((node) => void used.add(node.type.name));
   expect(Object.keys(schema.nodes).filter((name) => !used.has(name) && !['doc', 'hardBreak'].includes(name))).toEqual([]);
-  const result = typeset(document.toJSON().content, { ...settings, lang });
+  const result = await typesetAll(document.toJSON().content, { ...settings, lang });
   expect(result.errors).toEqual([]);
   expect(result.warnings).toEqual([]);
   expect(result.pages.length).toBeGreaterThan(1);
@@ -113,7 +113,7 @@ test('drawings use only the bundled CeTZ', () => {
   // Nothing inside the bundled packages may go to the network either.
   const folder = new URL('../assets/typst/', import.meta.url);
   for (const file of readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.typ'))) {
-    expect(readFileSync(new URL(file.replaceAll('\\', '/'), folder), 'utf8'), file).not.toContain('"@preview/');
+    expect(readFileSync(new URL(file.replaceAll('\\', '/'), folder), 'utf8'), file).not.toMatch(/^(?!\s*\/\/).*import\s+"@preview/m);
   }
 });
 

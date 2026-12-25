@@ -15,7 +15,7 @@ const code = (type: string, text: string, attrs: Json) => n(type, attrs, [t(text
 const cell = (type: string, text: string, attrs: Json = {}) => n(type, attrs, [p(text)]);
 const style = (attrs: Json) => ({ type: 'textStyle', attrs });
 
-const PIXEL = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#7048e8"/><circle cx="80" cy="45" r="30" fill="#ffd43b"/></svg>');
+const PIXEL = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#1c66dc"/><circle cx="80" cy="45" r="30" fill="#ffd43b"/></svg>');
 
 export const settings: Json = {
   title: 'סיור ב־Kern', author: 'צוות הפרויקט', date: '', lang: 'he',
@@ -40,9 +40,9 @@ export const tour: Json = n('doc', {}, [
   code('algorithm', 'קלט: מערך $A$ באורך $n$\nfor $i = 1$ to $n$ do\n  if $A[i] > m$ then\n    $m \\gets A[i]$ // update\nreturn $m$', { title: 'מקסימום', label: 'alg:max' }),
   heading(1, 'תיבות וסביבות'),
   n('environment', { kind: 'theorem', title: 'פיתגורס', numbered: true, label: 'thm:pyt' }, [p('במשולש ישר זווית ', m('a^2+b^2=c^2'), '.')]),
-  n('environment', { kind: 'proof', numbered: true }, [p('נובע ממשוואה ', n('reference', { target: 'eq:int' }), '.')]),
+  n('environment', { kind: 'proof', numbered: true }, [p('נובע מתוך ', n('reference', { target: 'eq:int' }), '.')]),
   n('environment', { kind: 'definition', numbered: true, plain: true }, [p('הגדרה פשוטה, בלי מסגרת.')]),
-  n('box', { title: 'תיבת טקסט', fill: '#f3f0ff', stroke: '#7048e8', thickness: 1, radius: 4, inset: 0.8, width: '100%', align: 'start', breakable: true }, [p('תוכן התיבה.')]),
+  n('box', { title: 'תיבת טקסט', fill: '#e8f1ff', stroke: '#1c66dc', thickness: 1, radius: 4, inset: 0.8, width: '100%', align: 'start', breakable: true }, [p('תוכן התיבה.')]),
   n('box', { title: '', fill: '#fff9db', stroke: '#f08c00', thickness: 1, radius: 4, inset: 0.8, width: 'auto', align: 'center', breakable: true }, [n('mathBlock', { latex: 'e^{i\\pi}+1=0' })]),
   p('ראו את ', n('reference', { target: 'thm:pyt' }), ', ', n('reference', { target: 'alg:max' }), ', ', n('reference', { target: 'fig:img' }), ' ו־', n('reference', { target: 'sec:text' }), ', או את ',
     t('האתר של Typst', { type: 'link', attrs: { href: 'https://typst.app' } }), '. לוגואים: ', n('logo', { name: 'latex' }), ', ', n('logo', { name: 'tex' }), ', ', n('logo', { name: 'lyx' }), ', ', n('logo', { name: 'typst' }), ', ', n('logo', { name: 'kern' }), '.'),
@@ -52,6 +52,9 @@ export const tour: Json = n('doc', {}, [
     { kind: 'arrow', points: [[3, 0.75], [5, 0.75]], stroke: '#000000', fill: '', thickness: 1, dashed: false, text: '' },
     { kind: 'circle', points: [[6, 0.75], [7, 0.75]], stroke: '#e03131', fill: '', thickness: 1.5, dashed: true, text: '$f(x)$' },
   ] }),
+  p('ומה שאין ב־Typst כתוב ב־LaTeX: ', m('\\ce{2H2 + O2 -> 2H2O}'), ', ', m('\\boxed{E=mc^2}'), ', וגם TikZ:'),
+  code('latex', '\\begin{tikzcd}\n  A \\arrow[r, "f"] \\arrow[d] & B \\arrow[d, "g"] \\\\\n  C \\arrow[r] & D\n\\end{tikzcd}', { scale: 120, align: 'center' }),
+  n('environment', { kind: 'theorem', title: 'Lagrange', numbered: true, label: 'thm:lag' }, [p('An English theorem in a Hebrew document is set in English, by itself: ', m('|H|'), ' divides ', m('|G|'), '.')]),
   n('float', { kind: 'image', placement: 'none', columns: 2, label: 'fig:img' }, [
     n('image', { src: PIXEL, width: 80, align: 'center', alt: 'a circle' }), n('image', { src: PIXEL, width: 50, align: 'center', alt: '' }),
     n('caption', {}, inline(['שתי תמונות זו לצד זו, עם ', m('x^2'), ' בכיתוב'])),

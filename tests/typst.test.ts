@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { nextIndent } from '../frontend/src/features/code.ts';
-import { latexToTypst } from '../frontend/src/core/latex.ts';
+import { latexToTypst, normalizeLatex } from '../frontend/src/core/latex.ts';
 import { cleanLabel, color, detectDirection, escapeText, joinInline } from '../frontend/src/core/typst.ts';
-import { p, text, typeset } from './helpers.ts';
+import { p, text, typeset, typesetAll } from './helpers.ts';
 
 /** The text Typst really shows, read back from the compiled document. */
 const nasty = ['# not code', '- not a list', '+ no', '= no heading', '1. no', '/ term: no', '*a* _b_ `c` $d$ <e> @f [g] ~h', '// no comment', '/* no', '\\', 'a -- b --- c ... d', 'https://x.y', 'צה"ל', "ג'ירפה", '"quoted"', '#{', ']', '-', '=', '1.'];
@@ -51,15 +51,16 @@ describe('math', () => {
     expect(errors, body).toEqual([]);
     expect(warnings, body).toEqual([]);
   });
-  test.each(['\\foo+1', 'x#y', 'a"b', '\\boxed{x}'])('%s is not supported: warns, but the document compiles', (latex) => {
-    const { errors, warnings } = typeset([p({ type: 'mathInline', attrs: { latex } })]);
+  test.each(['x#y', '\\foo+1', '{a'])('%s means nothing: warns, but the document compiles', async (latex) => {
+    const { errors, warnings } = await typesetAll([p({ type: 'mathInline', attrs: { latex } })]);
     expect(errors).toEqual([]);
     expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(latex);
   });
   test('details', () => {
-    expect(latexToTypst('שלום עולם').typst).toBe('"שלום עולם"');
-    expect(latexToTypst('x^{\\prime}').typst).toBe("x'");
-    expect(latexToTypst('\\foo').unknown).toEqual(['foo']);
-    expect(typeset([p({ type: 'mathInline', attrs: { latex: '\\foo' } })]).warnings[0]).toMatch('\\foo');
+    const convert = (latex: string) => latexToTypst(normalizeLatex(latex));
+    expect(convert('שלום עולם')).toBe('"שלום עולם"');
+    expect(convert('x^{\\prime}')).toBe("x'");
+    expect(convert('\\foo')).toBeNull();
   });
 });

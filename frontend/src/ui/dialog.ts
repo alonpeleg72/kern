@@ -1,6 +1,6 @@
 import type { Field } from '../core/feature.ts';
 import { h } from './dom.ts';
-import { createControl, type FieldValue } from './form.ts';
+import { createControl, type Control, type FieldValue } from './form.ts';
 
 /** Shows a modal; resolves with what `close` was given, or null if dismissed. */
 export function openDialog<T>(title: string, build: (close: (result: T | null) => void) => HTMLElement[], className = ''): Promise<T | null> {
@@ -17,19 +17,26 @@ export function openDialog<T>(title: string, build: (close: (result: T | null) =
   });
 }
 
-export function buttons(close: () => void, accept: string): HTMLElement {
-  return h('footer', {}, h('button', { type: 'button', onclick: close }, 'Cancel'), h('button', { type: 'submit', class: 'primary' }, accept));
+export function buttons(close: () => void, accept: string, more: HTMLElement[] = []): HTMLElement {
+  return h('footer', {}, ...more, h('span', { class: 'space' }), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button', { type: 'submit', class: 'primary' }, accept));
 }
 
-export function promptForm(title: string, groups: readonly Field[] | Record<string, readonly Field[]>, values: Record<string, any>, accept = 'OK') {
+export function promptForm(title: string, groups: readonly Field[] | Record<string, readonly Field[]>, values: Record<string, any>, accept = 'OK',
+  /** More buttons, given the values as they are and a way to change them. */
+  more: (values: Record<string, any>, set: (changes: Record<string, any>) => void) => HTMLElement[] = () => []) {
   const result = { ...values };
-  const section = (fields: readonly Field[]) => fields.map((field) =>
-    createControl(field, result[field.key] ?? field.default, (value: FieldValue) => { result[field.key] = value; }).element);
+  const controls = new Map<string, Control>();
+  const set = (changes: Record<string, any>) => { for (const [key, value] of Object.entries(changes)) { result[key] = value; controls.get(key)?.set(value); } };
+  const section = (fields: readonly Field[]) => fields.map((field) => {
+    const control = createControl(field, result[field.key] ?? field.default, (value: FieldValue) => { result[field.key] = value; });
+    controls.set(field.key, control);
+    return control.element;
+  });
   return openDialog<Record<string, any>>(title, (close) => [
     h('form', { onsubmit: (event: Event) => { event.preventDefault(); close(result); } },
       h('div', { class: 'form' }, ...(Array.isArray(groups) ? section(groups)
         : Object.entries(groups).map(([name, fields]) => h('fieldset', {}, h('legend', {}, name), ...section(fields))))),
-      buttons(() => close(null), accept)),
+      buttons(() => close(null), accept, more(result, set))),
   ]);
 }
 
@@ -49,8 +56,10 @@ export function confirmDialog(title: string, message: string, accept: string): P
   ]);
 }
 
-export function toast(message: string, kind: 'info' | 'error' = 'info') {
+export function toast(message: string, kind: 'info' | 'error' = 'info', duration = kind === 'error' ? 8000 : 2500) {
   const element = h('div', { class: `toast ${kind}`, role: 'status' }, message);
+  // One at a time, except that errors stay until they have been read.
+  document.querySelectorAll('.toast.info').forEach((old) => old.remove());
   document.body.append(element);
-  setTimeout(() => element.remove(), kind === 'error' ? 8000 : 2500);
+  setTimeout(() => element.remove(), duration);
 }

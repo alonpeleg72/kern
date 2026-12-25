@@ -3,3 +3,6 @@
 *.wasm binary
 *.png binary
 *.ico binary
+*.gz binary
+*.tfm binary
+*.krnm text eol=lf

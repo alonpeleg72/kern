@@ -8,8 +8,22 @@ const MAX_RECENT = 10;
 
 export const documentName = (path: string) => basename(path).replace(new RegExp(`\\${FILE_EXT}$`, 'i'), '');
 
+/** A relative path that stays inside its folder. */
+export const isAssetName = (name: string) => name.split('/').every((part) =>
+  /^[\p{L}\p{N}_-][\p{L}\p{N}_ .()-]*$/u.test(part) && !/[ .]$/.test(part));
+
 export async function readDocument(path: string): Promise<OpenedFile> {
   return { path, name: documentName(path), content: await readFile(path, 'utf8'), modified: (await stat(path)).mtimeMs };
+}
+
+/** On Windows a virus scanner, search or a sync program may hold a file for a moment; the swap then works a little later. */
+async function swap(from: string, to: string): Promise<void> {
+  for (let wait = 20; ; wait *= 2) {
+    try { return await rename(from, to); } catch (error) {
+      if (wait > 1500 || !['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 /** Writes next to the target, then swaps, so that a crash cannot leave half a file. */
@@ -17,8 +31,8 @@ export async function writeSafely(path: string, content: string | Uint8Array): P
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, content);
-    await rename(temporary, path);
+    await writeFile(temporary, content, { flush: true }); // on the disk itself, in case the power fails
+    await swap(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;

@@ -1,4 +1,4 @@
-// The math editor speaks LaTeX; Typst has its own math language.
+// LaTeX formulas -> Typst math, for everything Typst can write itself. See math.ts for the rest.
 import { symbolMap, tex2typst } from 'tex2typst';
 
 const MACROS: Record<string, string> = {
@@ -8,36 +8,60 @@ const MACROS: Record<string, string> = {
   '\\R': '\\mathbb{R}', '\\N': '\\mathbb{N}', '\\Z': '\\mathbb{Z}', '\\Q': '\\mathbb{Q}', '\\C': '\\mathbb{C}',
   '\\eq': '=', '\\lt': '<', '\\gt': '>', '\\dfrac': '\\frac', '\\tfrac': '\\frac', '\\stackrel': '\\overset',
 };
-const HEBREW_RUN = /[\u0590-\u05FF\uFB1D-\uFB4F](?:[\u0590-\u05FF\uFB1D-\uFB4F\s"'-]*[\u0590-\u05FF\uFB1D-\uFB4F])?/g;
-const TEXT_COMMAND = /(\\(?:text\w*|mathrm|operatorname\*?)\s*\{[^{}]*\})/;
-/** Commands whose Typst function happens to have the same name. */
-const SAME_NAME = new Set(['frac', 'binom', 'text', 'overbrace', 'underbrace', 'cancel', 'cases', 'mat', 'op', 'left', 'right', 'middle', 'begin', 'end', 'operatorname', 'square']);
+export const HEBREW_RUN = /[\u0590-\u05FF\uFB1D-\uFB4F](?:[\u0590-\u05FF\uFB1D-\uFB4F\s"'-]*[\u0590-\u05FF\uFB1D-\uFB4F])?/g;
+const TEXT_COMMAND = /(\\(?:text\w*|mathrm|mbox|hbox|operatorname\*?)\s*\{[^{}]*\})/;
 
-export interface MathResult { typst: string; unknown: string[] }
+/** Everything Typst's math understands by name. Any other word in a translation is a command left untranslated. */
+const FUNCTIONS = `frac binom sqrt root text op mat vec cases cancel lr mid abs norm floor ceil round limits scripts
+  overline underline overbrace underbrace overbracket underbracket overparen underparen accent grave acute breve
+  bold italic upright sans frak mono bb cal scr serif class attach stretch`.split(/\s+/);
+const NAMES = `hat tilde macron dash dot diaer circle caron arrow display inline script sscript primes thin med thick quad wide square sin cos tan cot sec csc sinh cosh tanh coth sech csch arcsin arccos arctan arg deg det dim exp gcd lcm hom id im inf
+  ker lg lim liminf limsup ln log max min mod Pr sup tr sinc ctg tg none dif Dif`.split(/\s+/);
+const KNOWN = new Set([...FUNCTIONS, ...NAMES, ...[...symbolMap.values()].filter((name) => /^[A-Za-z.]+$/.test(name))]);
 
-export function latexToTypst(latex: string): MathResult {
+/** Without its argument, such a word would be printed as it is. */
+const NOT_CALLED = new RegExp(`(?<![\\w.])(?:${FUNCTIONS.join('|')})(?![\\w.(])`);
+/** Translated, but to something else than LaTeX shows. Found by comparing all commands with MathJax. */
+const DIFFERENT = new RegExp([
+  /\\(?:tiny|smash|acute|grave|breve|underparen|underbracket|overparen|overbracket|substack|[rl]hd|diamond|cal|scr|frak|mathring)(?![A-Za-z])/,
+  /\\begin\{(?:alignat\*?|alignedat|subarray)\}/,
+  /\\begin\{array\}\{(?![c|\s]*\})/, // columns that are not centered
+].map((pattern) => pattern.source).join('|'));
+
+/** Whether Typst math uses only names that everybody's Typst has. */
+export const isStandardMath = (typst: string) =>
+  [...typst.replace(/"(?:\\.|[^"\\])*"/g, '').matchAll(/[A-Za-z][A-Za-z.]*[A-Za-z]/g)].every(([word]) => KNOWN.has(word));
+
+/** LaTeX with the parts that mean the same thing written one way, for both Typst and MathJax. */
+export function normalizeLatex(latex: string): string {
   // \placeholder{} is an empty slot of a template.
-  let input = latex.replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g, (_, __, body) => body || '\\square ');
+  const input = latex.replace(/\\placeholder(\[[^\]]*\])?\{([^{}]*)\}/g, (_, __, body) => body || '\\square ')
+    .replace(/\\sqrt\s*(\[[^\]]*\])?\s*\{\s*\}/g, (_, index = '') => `\\sqrt${index}{\\square }`) // Typst refuses an empty root
+    .replace(/^\s*(?:\\\(([\s\S]*)\\\)|\\\[([\s\S]*)\\\]|\$\$?([^$]*)\$\$?)\s*$/, (_, a, b, c) => a ?? b ?? c)
+    .replace(/\\(begin|end)\{(gather|gathered|split)\*?\}/g, '\\$1{aligned}').replace(/\\(?:begin|end)\{(?:equation|displaymath|math)\*?\}/g, '')
+    .replace(/\\(?:label\{[^{}]*\}|nonumber|notag)(?![A-Za-z])/g, '')
+    .replace(/\\tag(\*?)\{([^{}]*)\}/g, (_, star, body) => `\\qquad\\text{${star ? body : `(${body})`}}`);
   // Hebrew letters are words, not variables: keep them together.
-  input = input.split(TEXT_COMMAND)
+  return input.split(TEXT_COMMAND)
     .map((part, i) => (i % 2 ? part : part.replace(HEBREW_RUN, (run) => `\\text{${run}}`))).join('');
+}
 
-  const convert = (extra: Record<string, string> = {}) =>
-    tex2typst(input, { customTexMacros: { ...MACROS, ...extra }, fracToSlash: false });
-
-  let typst = convert();
-  const withoutStrings = typst.replace(/"(?:\\.|[^"\\])*"/g, '');
-  const unknown = [...new Set([...input.matchAll(/\\([A-Za-z]+)/g)].map((match) => match[1]!))].filter((name) =>
-    !symbolMap.has(name) && !SAME_NAME.has(name) && !(`\\${name}` in MACROS)
-    && new RegExp(`(?<![\\w.])${name}(?![\\w.])`).test(withoutStrings));
-  if (unknown.length) typst = convert(Object.fromEntries(unknown.map((name) => [`\\${name}`, `\\text{${name}}`])));
-
-  typst = typst
+/** The formula in Typst math, or null if it needs something Typst does not have. */
+export function latexToTypst(normalized: string, display = true): string | null {
+  if (DIFFERENT.test(normalized) || (!display && /\\(?:dfrac|dbinom)(?![A-Za-z])/.test(normalized))) return null;
+  let typst: string;
+  try {
+    typst = tex2typst(normalized, { customTexMacros: MACROS, fracToSlash: false });
+  } catch { return null; }
+  const words = typst.replace(/"(?:\\.|[^"\\])*"/g, '').replace(/#(?:h|v)\([^()]*\)|\w+:|#none/g, '');
+  if (/[#\\](?![\s\\#${}[\]_^&;,/'"*`|()<>=~@%:.!?+-])/.test(words)) return null;
+  if (NOT_CALLED.test(words)) return null;
+  for (const [word] of words.matchAll(/[A-Za-z][A-Za-z.]*[A-Za-z]/g)) if (!KNOWN.has(word)) return null;
+  return typst
     .replace(/(?<![\w."])square(?![\w."])/g, 'square.stroked')
     .replace(/\^prime(?![\w.])/g, "'")
     .replace(/(?<![\w.])middle (\S+)/g, 'mid($1)')
     // |x| rather than | x |: Typst keeps the spaces inside bars.
     .replace(/(?<!\|)\| (?=[\w(])/g, '|').replace(/(?<=[\w)']) \|(?!\|)/g, '|')
     .trim();
-  return { typst, unknown };
 }

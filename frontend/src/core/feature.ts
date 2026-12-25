@@ -1,6 +1,7 @@
 // The plugin contract. Everything the editor can do is a Feature (see ../features).
 import type { AnyExtension, Attributes, Editor } from '@tiptap/core';
-import type { Settings } from './settings.ts';
+import type { Macros } from './macros.ts';
+import type { DocumentSettings } from './settings.ts';
 
 /** ProseMirror JSON. */
 export interface DocNode {
@@ -15,12 +16,16 @@ export type Direction = 'ltr' | 'rtl';
 
 /** What a Typst rule can use while generating. */
 export interface Context {
-  settings: Settings;
+  settings: DocumentSettings;
+  /** The user's own LaTeX commands. */
+  macros: Macros;
   /** Text direction at this point of the document. */
   dir: Direction;
   inline(nodes?: DocNode[]): string;
   blocks(nodes?: DocNode[]): string;
   withDir<T>(dir: Direction, run: () => T): T;
+  /** Writes a block in the direction and language of its own text, if that differs from the surroundings. */
+  directed(text: string, write: () => string): string;
   /** Plain text in which $...$ is LaTeX math (titles, footnotes, algorithm lines). */
   rich(text: string): string;
   /** ` <label>` if the node carries a usable label, else an empty string. */
@@ -31,6 +36,10 @@ export interface Context {
   hasCitation(key: string): boolean;
   /** Registers a data: URL and returns the file name to use in Typst. */
   asset(dataUrl: string): string | null;
+  /** Registers an SVG and returns its file name. */
+  svg(source: string): string;
+  /** Typesets LaTeX with TeX. Null while that is being done; sizes in points. */
+  picture(latex: string): { file: string; width: number; height: number; depth: number } | { error: string } | null;
   /** Adds a line such as an #import to the top of the file, once. */
   need(line: string): void;
   warn(message: string): void;

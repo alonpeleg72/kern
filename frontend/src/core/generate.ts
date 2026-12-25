@@ -1,10 +1,12 @@
 // Editor document -> Typst source. The per-node rules live in ../features.
 import type { Assets } from '../../../shared/app.ts';
 import type { Context, Direction, DocNode, Feature } from './feature.ts';
-import { latexToTypst } from './latex.ts';
+import { parseMacros } from './macros.ts';
+import { math } from './math.ts';
+import { latexPicture } from './pictures.ts';
 import prelude from './prelude.typ?raw';
-import type { Settings } from './settings.ts';
-import { cleanLabel, color, escapeText, joinInline, num, str } from './typst.ts';
+import { textWidth, type DocumentSettings, type Settings } from './settings.ts';
+import { cleanLabel, color, countLetters, detectDirection, escapeText, joinInline, num, str } from './typst.ts';
 
 export interface Generated {
   source: string;
@@ -15,17 +17,34 @@ export interface Generated {
 }
 
 const IMAGE_TYPES: Record<string, string> = {
-  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/webp': 'webp',
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/webp': 'webp', 'application/pdf': 'pdf',
 };
 
-export function generate(doc: DocNode, settings: Settings, features: readonly Feature[]): Generated {
+const CODE = new Set(['codeBlock', 'rawTypst', 'latex']);
+
+/** The language most of the document is in. */
+export function documentLanguage(doc: DocNode, settings: Pick<Settings, 'lang' | 'title'>): 'he' | 'en' {
+  if (settings.lang !== 'auto') return settings.lang;
+  let { hebrew, latin } = countLetters(settings.title);
+  walk(doc, (node) => {
+    if (CODE.has(node.type)) return;
+    const found = countLetters(node.type === 'algorithm' ? '' : (node.content ?? []).map((child) => child.text ?? '').join(''));
+    hebrew += found.hebrew;
+    latin += found.latin;
+  });
+  // Hebrew texts are full of foreign names and terms; English ones hardly ever quote Hebrew at length.
+  return hebrew > latin / 2 ? 'he' : 'en';
+}
+
+export function generate(doc: DocNode, given: Settings, features: readonly Feature[]): Generated {
+  const settings: DocumentSettings = { ...given, lang: documentLanguage(doc, given) };
   const nodeRules = Object.assign({}, ...features.map((feature) => feature.nodes));
   const markRules = Object.assign({}, ...features.map((feature) => feature.marks));
   const { labels, references, citations, hasBibliography } = survey(doc);
   const citationKeys = new Set(bibKeys(settings.bibliography));
   const warnings = new Set<string>();
   const header = new Set<string>();
-  const assets: Assets = {};
+  const assets: Assets = { ...settings.files };
   const assetNames = new Map<string, string>();
 
   const renderNode = (node: DocNode): string => {
@@ -41,6 +60,7 @@ export function generate(doc: DocNode, settings: Settings, features: readonly Fe
 
   const ctx: Context = {
     settings,
+    macros: parseMacros(settings.latexPreamble),
     dir: settings.lang === 'he' ? 'rtl' : 'ltr',
     inline: (nodes = []) => joinInline(nodes.map(renderNode)),
     blocks: (nodes = []) => nodes.map(renderNode).join('\n\n'),
@@ -48,6 +68,11 @@ export function generate(doc: DocNode, settings: Settings, features: readonly Fe
       const before = ctx.dir;
       ctx.dir = dir;
       try { return run(); } finally { ctx.dir = before; }
+    },
+    directed(text, write) {
+      const dir = detectDirection(text) ?? ctx.dir;
+      if (dir === ctx.dir) return write();
+      return `#[#set text(dir: ${dir}, lang: "${dir === 'rtl' ? 'he' : 'en'}")\n${ctx.withDir(dir, write)}\n]`;
     },
     rich: (text) => joinInline(text.split(/(\$[^$]+\$)/).filter(Boolean).map((part) =>
       (/^\$[^$]+\$$/.test(part) ? `$${math(part.slice(1, -1), ctx)}$` : escapeText(part)))),
@@ -67,10 +92,17 @@ export function generate(doc: DocNode, settings: Settings, features: readonly Fe
       const [, type, base64] = /^data:([\w/+.-]+);base64,([\s\S]+)$/.exec(dataUrl) ?? [];
       const extension = IMAGE_TYPES[type ?? ''];
       if (!extension) return null;
-      const name = `image-${assetNames.size + 1}.${extension}`;
+      const name = `picture-${assetNames.size + 1}.${extension}`;
       assetNames.set(dataUrl, name);
       assets[name] = base64!;
       return name;
+    },
+    svg: (source) => ctx.asset(`data:image/svg+xml;base64,${toBase64(source)}`)!,
+    picture(latex) {
+      const picture = latexPicture({ preamble: settings.latexPreamble, body: latex, width: textWidth(settings) });
+      if (!picture || 'error' in picture) return picture;
+      const { type, data, ...size } = picture;
+      return { file: ctx.asset(`data:${type === 'pdf' ? 'application/pdf' : 'image/svg+xml'};base64,${data}`)!, ...size };
     },
     need: (line) => void header.add(line),
     warn: (message) => void warnings.add(message),
@@ -93,24 +125,11 @@ export function generate(doc: DocNode, settings: Settings, features: readonly Fe
   return { source, assets, warnings: [...warnings], blockLines };
 }
 
-/** Converts a formula; a broken one is shown in red instead of breaking the document. */
-export function math(latex: string, ctx: Pick<Context, 'warn'>): string {
-  if (!latex.trim()) return 'square.stroked.dotted';
-  try {
-    const { typst, unknown } = latexToTypst(latex);
-    for (const name of unknown) ctx.warn(`Unknown math command \\${name}`);
-    return typst;
-  } catch {
-    ctx.warn(`Could not understand the formula ${latex}`);
-    return `#text(fill: red, ${str(latex)})`;
-  }
-}
-
 export function bibKeys(bibtex: string): string[] {
   return [...bibtex.matchAll(/@(?!comment|string|preamble)\w+\s*\{\s*([^\s,{}]+)\s*,/gi)].map((match) => match[1]!);
 }
 
-function setup(s: Settings, ctx: Context): string {
+function setup(s: DocumentSettings, ctx: Context): string {
   const lines = [
     `#show: kern.with(
   lang: ${str(s.lang)},
@@ -131,7 +150,8 @@ function setup(s: Settings, ctx: Context): string {
 )`,
   ];
   if (s.title || s.author || s.date) {
-    lines.push(`#title-block([${ctx.rich(s.title)}], [${ctx.rich(s.author)}], [${ctx.rich(s.date)}])`);
+    const parts = [s.title, s.author, s.date].map((part) => `[${ctx.directed(part, () => ctx.rich(part))}]`);
+    lines.push(`#title-block(${parts.join(', ')})`);
   }
   return lines.join('\n\n');
 }

@@ -1,5 +1,7 @@
 // Emojis, special characters and logos.
-import { Node, mergeAttributes, type Editor } from '@tiptap/core';
+import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { jsonAttribute, type Feature } from '../core/feature.ts';
 import { pickSymbol, type SymbolGroup } from '../ui/symbol-picker.ts';
 
@@ -33,6 +35,19 @@ const Logo = Node.create({
     ['span', mergeAttributes(HTMLAttributes, { 'data-type': 'logo', class: 'logo' }), LOGOS[node.attrs.name as keyof typeof LOGOS] ?? '?'],
 });
 
+/** Marks emoji, so that they keep their colours on dark paper. */
+const EMOJI = /(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)(?:\p{Emoji_Modifier}|\u200D\p{Emoji}\uFE0F?|\p{Regional_Indicator})*/gu;
+const EmojiColours = Extension.create({
+  name: 'emojiColours',
+  addProseMirrorPlugins: () => [new Plugin({ props: { decorations: ({ doc }) => {
+    const found: Decoration[] = [];
+    doc.descendants((node, pos) => {
+      for (const { index, 0: text } of node.text?.matchAll(EMOJI) ?? []) found.push(Decoration.inline(pos + index, pos + index + text.length, { class: 'emoji' }));
+    });
+    return DecorationSet.create(doc, found);
+  } } })],
+});
+
 const pick = (title: string, groups: SymbolGroup[]) => async (editor: Editor) => {
   const symbol = await pickSymbol(title, groups);
   if (symbol) editor.chain().focus().insertContent({ type: 'text', text: symbol }).run();
@@ -40,7 +55,7 @@ const pick = (title: string, groups: SymbolGroup[]) => async (editor: Editor) =>
 
 export const symbols: Feature = {
   name: 'symbols',
-  extensions: [Logo],
+  extensions: [Logo, EmojiColours],
   nodes: { logo: ({ attrs }) => (attrs?.name in LOGOS ? `#logo-${attrs!.name}` : '') },
   insert: [
     { label: 'Emoji…', icon: '😀', run: pick('Emoji', EMOJIS) },

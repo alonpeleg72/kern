@@ -1,10 +1,10 @@
 // Links, cross-references, footnotes, citations, bibliography and table of contents.
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import Link from '@tiptap/extension-link';
-import { fieldAttributes, type Feature, type Field } from '../core/feature.ts';
+import { fieldAttributes, type Context, type DocNode, type Feature, type Field } from '../core/feature.ts';
 import { bibKeys } from '../core/generate.ts';
 import { state, updateSettings } from '../core/state.ts';
-import { cleanLabel, plainText, str } from '../core/typst.ts';
+import { cleanLabel, detectDirection, plainText, str } from '../core/typst.ts';
 import { chooseFrom, promptForm } from '../ui/dialog.ts';
 import { ENVIRONMENTS } from './environments.ts';
 
@@ -90,6 +90,12 @@ async function editLink(editor: Editor) {
   } else chain.setLink({ href }).run();
 }
 
+/** The language a theorem or algorithm is named in. */
+function nameLanguage(target: DocNode, ctx: Context): 'he' | 'en' {
+  const dir = detectDirection(plainText(target).replace(/\$[^$]*\$/g, ''));
+  return dir ? (dir === 'rtl' ? 'he' : 'en') : ctx.settings.lang;
+}
+
 export const references: Feature = {
   name: 'references',
   extensions: [
@@ -104,7 +110,9 @@ export const references: Feature = {
     link: (body, { href }) => (/^(https?:|mailto:|tel:)/i.test(href ?? '') ? `#link(${str(href)})[${body}]` : body),
   },
   nodes: {
-    footnote: (node, ctx) => `#footnote[${ctx.rich(node.attrs?.text ?? '')}]`,
+    // Footnotes are set at the foot of the page, in the document's direction rather than the paragraph's.
+    footnote: (node, ctx) => `#footnote[${ctx.withDir(ctx.settings.lang === 'he' ? 'rtl' : 'ltr',
+      () => ctx.directed(node.attrs?.text ?? '', () => ctx.rich(node.attrs?.text ?? '')))}]`,
     reference(node, ctx) {
       const label = cleanLabel(node.attrs?.target);
       const target = ctx.target(label);
@@ -117,7 +125,7 @@ export const references: Feature = {
       const env = target.type === 'environment' ? ENVIRONMENTS[target.attrs?.kind] : undefined;
       const unnumbered = target.attrs?.numbered === false || env?.numbered === false;
       if ((env || target.type === 'algorithm') && unnumbered) {
-        const name = target.attrs?.title || env?.[ctx.settings.lang] || (ctx.settings.lang === 'he' ? 'אלגוריתם' : 'Algorithm');
+        const name = target.attrs?.title || env?.[nameLanguage(target, ctx)] || (nameLanguage(target, ctx) === 'he' ? 'אלגוריתם' : 'Algorithm');
         return `#link(<${label}>)[${ctx.rich(name)}]`;
       }
       return `#ref(<${label}>)`;

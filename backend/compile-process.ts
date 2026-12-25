@@ -1,15 +1,23 @@
-// Runs the compiler in a process of its own (started by compile-client.ts), so that a heavy
+// Runs the compilers in a process of its own (started by compile-client.ts), so that a heavy
 // document cannot freeze the window.
-import type { CompileRequest } from '../shared/app.ts';
-import { compile, exportDocument } from './compiler.ts';
+import { join } from 'node:path';
+import type { CompileRequest, LatexRequest } from '../shared/app.ts';
+import { ASSETS, compile, exportDocument } from './compiler.ts';
+import { LatexEngine } from './latex/engine.ts';
 
-export interface Job { id: number; kind: 'compile' | 'pdf' | 'svg'; request: CompileRequest }
+export type Job = { id: number } & (
+  | { kind: 'compile' | 'pdf' | 'svg'; request: CompileRequest }
+  | { kind: 'latex'; request: LatexRequest });
 export interface Answer { id: number; result?: unknown; error?: string }
 
-process.parentPort.on('message', ({ data }: { data: Job }) => {
+const latex = new LatexEngine(join(ASSETS, 'latex'), join(ASSETS, 'fonts/DavidLibre-Regular.ttf'));
+
+process.parentPort.on('message', async ({ data }: { data: Job }) => {
   const answer: Answer = { id: data.id };
   try {
-    answer.result = data.kind === 'compile' ? compile(data.request) : exportDocument(data.request, data.kind);
+    answer.result = data.kind === 'compile' ? compile(data.request)
+      : data.kind === 'latex' ? await latex.render(data.request)
+        : exportDocument(data.request, data.kind);
   } catch (error) {
     answer.error = error instanceof Error ? error.message : String(error);
   }

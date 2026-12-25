@@ -13,7 +13,11 @@ export const state = {
 };
 
 const listeners = new Set<() => void>();
-export const onSettingsChange = (listener: () => void) => void listeners.add(listener);
+/** Returns a function that stops listening. */
+export const onSettingsChange = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
 
 export function updateSettings(changes: Partial<Settings>) {
   Object.assign(state.settings, changes);

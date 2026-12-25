@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Kern is German for nucleus: a K at the centre of two orbits. `node tools/make-icons.ts` makes the icons. -->
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d9bff"/><stop offset="1" stop-color="#1240b8"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <g fill="none" stroke="#fff" stroke-width="20">
+    <ellipse cx="256" cy="256" rx="206" ry="84" transform="rotate(-40 256 256)"/>
+    <ellipse cx="256" cy="256" rx="206" ry="84" transform="rotate(40 256 256)" stroke="#bfe0ff"/>
+  </g>
+  <circle cx="256" cy="256" r="106" fill="#fff" stroke="#2468dc" stroke-width="18"/>
+  <path d="M226 204V308M288 204L230 260L290 308" fill="none" stroke="#1648c4" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="414" cy="124" r="31" fill="#ffd43b"/>
+  <circle cx="98" cy="124" r="31" fill="#ffd43b"/>
+</svg>

@@ -1,12 +1,12 @@
 // Text boxes and math boxes: one node with different starting options.
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
-import { fieldAttributes, type Feature, type Field } from '../core/feature.ts';
-import { args, color, num } from '../core/typst.ts';
+import { fieldAttributes, type Context, type DocNode, type Feature, type Field } from '../core/feature.ts';
+import { args, color, num, plainText } from '../core/typst.ts';
 
 const FIELDS: Field[] = [
   { key: 'title', label: 'Title', type: 'text', default: '' },
-  { key: 'fill', label: 'Background', type: 'color', default: '#f3f0ff' },
-  { key: 'stroke', label: 'Border', type: 'color', default: '#7048e8' },
+  { key: 'fill', label: 'Background', type: 'color', default: '#e8f1ff' },
+  { key: 'stroke', label: 'Border', type: 'color', default: '#1c66dc' },
   { key: 'thickness', label: 'Border width (pt)', type: 'number', default: 1, min: 0, max: 10, step: 0.5 },
   { key: 'radius', label: 'Corner radius (pt)', type: 'number', default: 4, min: 0, max: 40 },
   { key: 'inset', label: 'Padding (em)', type: 'number', default: 0.8, min: 0, max: 5, step: 0.1 },
@@ -35,21 +35,25 @@ const insertBox = (attrs: Record<string, unknown>, content?: object[]) => (edito
   else editor.chain().focus().wrapIn('box', attrs).run();
 };
 
+function writeBox({ attrs = {}, content }: DocNode, ctx: Context): string {
+  return `#text-box(${args({
+    title: attrs.title ? `[${ctx.rich(attrs.title)}]` : undefined,
+    fill: color(attrs.fill),
+    'stroke-color': color(attrs.stroke),
+    thickness: `${num(attrs.thickness, 1)}pt`,
+    radius: `${num(attrs.radius, 4)}pt`,
+    inset: `${num(attrs.inset, 0.8)}em`,
+    width: /^(\d+%|auto)$/.test(attrs.width) ? attrs.width : '100%',
+    align: /^(start|center|end)$/.test(attrs.align) ? attrs.align : 'start',
+    breakable: String(attrs.breakable !== false),
+  })})[\n${ctx.blocks(content)}\n]`;
+}
+
 export const boxes: Feature = {
   name: 'boxes',
   extensions: [Box],
   nodes: {
-    box: ({ attrs = {}, content }, ctx) => `#text-box(${args({
-      title: attrs.title ? `[${ctx.rich(attrs.title)}]` : undefined,
-      fill: color(attrs.fill),
-      'stroke-color': color(attrs.stroke),
-      thickness: `${num(attrs.thickness, 1)}pt`,
-      radius: `${num(attrs.radius, 4)}pt`,
-      inset: `${num(attrs.inset, 0.8)}em`,
-      width: /^(\d+%|auto)$/.test(attrs.width) ? attrs.width : '100%',
-      align: /^(start|center|end)$/.test(attrs.align) ? attrs.align : 'start',
-      breakable: String(attrs.breakable !== false),
-    })})[\n${ctx.blocks(content)}\n]`,
+    box: (node, ctx) => ctx.directed(plainText(node), () => writeBox(node, ctx)),
   },
   config: { box: { title: 'Box', fields: FIELDS } },
   insert: [

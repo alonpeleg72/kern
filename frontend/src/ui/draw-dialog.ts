@@ -1,7 +1,7 @@
 // Drawing by hand. Produces shapes, or CeTZ code when the user prefers to write it.
 import { centre, radius, shapesToCetz, type Point, type Shape } from '../core/shapes.ts';
 import { escapeText } from '../core/typst.ts';
-import { latexToTypst } from '../core/latex.ts';
+import { latexToTypst, normalizeLatex } from '../core/latex.ts';
 import { TEMPLATES } from './draw-templates.ts';
 import { buttons, openDialog } from './dialog.ts';
 import { h } from './dom.ts';
@@ -16,7 +16,8 @@ export interface DrawingData { code: string; shapes: Shape[] | null }
 
 const rich = (text: string) => text.split(/(\$[^$]+\$)/).map((part, i) => {
   if (i % 2 === 0) return escapeText(part);
-  try { return `$${latexToTypst(part.slice(1, -1)).typst}$`; } catch { return escapeText(part); }
+  const typst = latexToTypst(normalizeLatex(part.slice(1, -1)));
+  return typst === null ? escapeText(part) : `$${typst}$`;
 }).join('');
 
 function svg(tag: string, attrs: Record<string, string | number>, text?: string) {
@@ -29,7 +30,7 @@ function svg(tag: string, attrs: Record<string, string | number>, text?: string)
 function shapeElement(shape: Shape, selected: boolean): SVGElement {
   const points = shape.points.map(([x, y]) => [x, HEIGHT - y] as Point);
   const style = {
-    stroke: selected ? '#7048e8' : shape.stroke || '#000', 'stroke-width': shape.thickness * 0.045 + (selected ? 0.05 : 0),
+    stroke: selected ? '#1c66dc' : shape.stroke || '#000', 'stroke-width': shape.thickness * 0.045 + (selected ? 0.05 : 0),
     fill: shape.fill || 'none', ...(shape.dashed ? { 'stroke-dasharray': '0.2 0.13' } : {}),
   };
   const group = svg('g', {});
@@ -50,7 +51,7 @@ function shapeElement(shape: Shape, selected: boolean): SVGElement {
   }
   if (shape.text) {
     const [x, y] = centre(shape);
-    group.append(svg('text', { x, y: HEIGHT - y, 'font-size': 0.45, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: selected ? '#7048e8' : '#000' }, shape.text));
+    group.append(svg('text', { x, y: HEIGHT - y, 'font-size': 0.45, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: selected ? '#1c66dc' : '#000' }, shape.text));
   }
   return group;
 }

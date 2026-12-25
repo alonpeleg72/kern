@@ -1,0 +1,21 @@
+#import "/zap-0.6.0/src/symbol.typ": interface, symbol
+#import "/zap-0.6.0/src/deps.typ": cetz
+#import "/zap-0.6.0/src/mini.typ": ac-sign
+#import cetz.draw: anchor, circle, content, line, mark, polygon, rect
+
+#let round-meter(name, node, measurand: str, ..params) = {
+    // Drawing function
+    let draw(ctx, position, style) = {
+        interface((-style.radius, -style.radius), (style.radius, style.radius), io: position.len() < 2)
+        circle((0, 0), radius: style.radius, fill: white, ..style)
+        content((0, 0), measurand)
+    }
+
+    // Constructor call
+    symbol("round-meter", name, node, draw: draw, ..params)
+}
+
+#let voltmeter(name, node, ..params) = round-meter(name, node, measurand: "V", ..params)
+#let ammeter(name, node, ..params) = round-meter(name, node, measurand: "A", ..params)
+#let ohmmeter(name, node, ..params) = round-meter(name, node, measurand: $Omega$, ..params)
+#let wattmeter(name, node, ..params) = round-meter(name, node, measurand: "W", ..params)

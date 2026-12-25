@@ -1,12 +1,17 @@
 // The desktop app: the window, the dialogs, and the requests listed in Desktop (shared/app.ts).
-import { BrowserWindow, Menu, app, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  APP_NAME, FILE_EXT, type CompileRequest, type CompileResponse, type ExportFormat, type OpenedFile, type SaveRequest, type SaveResult,
+  APP_NAME, FILE_EXT, type CompileRequest, type CompileResponse, type Defaults, type ExportFormat, type LatexPicture, type LatexRequest, type OpenedFile, type RecoveryFile, type SaveRequest, type SaveResult,
 } from '../shared/app.ts';
 import { CompileClient } from './compile-client.ts';
+import { hasInstalledTex, mayNeedFullTex, renderInstalled } from './latex/installed.ts';
+import { collectAssets, exportTypst } from './typst-files.ts';
+import { Recovery, isRecoveryFile } from './recovery.ts';
 import { RecentFiles, changedOutside, documentName, readDocument, writeSafely } from './files.ts';
 
 const DIST = resolve(import.meta.dirname, '..'); // this file runs from dist/backend
@@ -14,6 +19,7 @@ const ASSETS = app.isPackaged ? join(process.resourcesPath, 'assets') : resolve(
 const DEV_URL = app.isPackaged ? undefined : process.env.KERN_DEV_URL;
 const PAGE = DEV_URL ?? 'app://kern/index.html';
 const FILTERS = [{ name: `${APP_NAME} document`, extensions: [FILE_EXT.slice(1)] }];
+const OPEN_FILTERS = [{ name: 'Documents', extensions: [FILE_EXT.slice(1), 'typ'] }, ...FILTERS, { name: 'Typst source', extensions: ['typ'] }];
 
 let window: BrowserWindow | null = null;
 let state: { name: string | null; dirty: boolean } = { name: null, dirty: false };
@@ -23,6 +29,10 @@ let pendingFile = fileArgument(process.argv);
 const allowed = new Set<string>();
 const compiler = new CompileClient(join(DIST, 'backend/compile-process.js'), ASSETS);
 const recent = new RecentFiles(join(app.getPath('userData'), 'recent.json'));
+const recovery = new Recovery(join(app.getPath('userData'), 'recovery.json'), () => join(app.getPath('documents'), `${APP_NAME} recovery`), (path) => shell.trashItem(path));
+/** Recovery files the page was told about. It cannot open or discard others. */
+const offered = new Set<string>();
+const offer = (files: RecoveryFile[]) => { files.forEach(({ file }) => offered.add(file)); return files; };
 
 /** The document in a command line, as when one is double-clicked. */
 function fileArgument(argv: string[]): string | null {
@@ -32,15 +42,29 @@ function fileArgument(argv: string[]): string | null {
 
 async function openPath(path: string): Promise<OpenedFile> {
   try {
+    if (isRecoveryFile(path)) return await openRecovery(path);
     const file = await readDocument(path);
+    // A Typst file is turned into a new document; the original is left alone.
+    if (/\.typ$/i.test(path)) return { ...file, path: null, modified: null, name: file.name.replace(/\.typ$/i, ''), assets: await collectAssets(path, file.content) };
     allowed.add(path);
     await recent.add(path);
-    return file;
+    return { ...file, recoveries: offer(await recovery.leftFor(path, file.content)) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     await recent.remove(path);
     throw new Error(`${path} no longer exists`);
   }
+}
+
+/** Unsaved work, as changes to the document it belongs to. */
+async function openRecovery(path: string): Promise<OpenedFile> {
+  const original = await recovery.originalOf(path);
+  if (original) allowed.add(original);
+  offered.add(path);
+  return {
+    ...original ? { ...await readDocument(original) } : { path: null, name: documentName(path).replace(/\.recovery( \d+)?$/, ''), modified: null },
+    content: (await readDocument(path)).content, recoveredFrom: path,
+  };
 }
 
 /** Shows a file that came from outside the page. */
@@ -71,13 +95,44 @@ async function save({ path, suggestedName, content, expected, force }: SaveReque
   return { status: 'saved', path: target, name: documentName(target), modified };
 }
 
+/** Whether documents may use the TeX installed on this computer. Asked once, when one first needs it. */
+let useInstalledTex: Promise<boolean> | null = null;
+function mayUseInstalledTex(): Promise<boolean> {
+  const file = join(app.getPath('userData'), 'installed-tex');
+  useInstalledTex ??= (async () => {
+    if (!hasInstalledTex()) return false;
+    if (existsSync(file)) return true;
+    const { response } = await dialog.showMessageBox(window!, {
+      type: 'question', message: 'Use the LaTeX installed on this computer?',
+      detail: `This document has LaTeX that ${APP_NAME}'s built-in version cannot typeset. The full LaTeX on this computer may be able to.\n\nLaTeX code is a program: allow this if you trust the documents you open. ${APP_NAME} will not ask again.`,
+      buttons: ['Use it', 'Not now'], defaultId: 0, cancelId: 1, noLink: true,
+    });
+    if (response === 0) await writeSafely(file, '');
+    return response === 0;
+  })();
+  return useInstalledTex;
+}
+
+async function latex(request: LatexRequest): Promise<LatexPicture> {
+  try {
+    return await compiler.run<LatexPicture>('latex', request);
+  } catch (error) {
+    const { message } = error as Error;
+    if (!mayNeedFullTex(message)) throw error;
+    if (await mayUseInstalledTex()) return renderInstalled(request, join(ASSETS, 'fonts'));
+    if (!hasInstalledTex() && /\.(sty|cls|tex)' not found/.test(message)) throw new Error(`${message} It is not built into ${APP_NAME}; installing MiKTeX or TeX Live makes it available.`);
+    throw error;
+  }
+}
+
 async function exportAs(request: CompileRequest, format: ExportFormat, suggestedName: string): Promise<string | null> {
-  const content = format === 'typ' ? request.source : await compiler.run<Uint8Array>(format, request);
+  const content = format === 'typ' ? null : await compiler.run<Uint8Array>(format, request);
   const answer = await dialog.showSaveDialog(window!, {
     defaultPath: join(app.getPath('documents'), `${fileName(suggestedName)}.${format}`), filters: [{ name: format.toUpperCase(), extensions: [format] }],
   });
   if (answer.canceled || !answer.filePath) return null;
-  await writeSafely(answer.filePath, content);
+  if (format === 'typ') await exportTypst(answer.filePath, request, join(ASSETS, 'fonts'));
+  else await writeSafely(answer.filePath, content!);
   return answer.filePath;
 }
 
@@ -92,6 +147,7 @@ function handle<A extends unknown[], R>(channel: string, run: (...args: A) => R 
 }
 
 handle('compile', (request: CompileRequest) => compiler.run<CompileResponse>('compile', request));
+handle('latex', latex);
 handle('export', exportAs);
 handle('save', save);
 handle('recent', async () => (await recent.list()).map((path) => ({ name: documentName(path), path })));
@@ -101,29 +157,61 @@ handle('open', async (recentPath?: string): Promise<OpenedFile | null> => {
     if (!(await recent.list()).includes(recentPath)) throw new Error('This is not a recent file');
     return openPath(recentPath);
   }
-  const { canceled, filePaths } = await dialog.showOpenDialog(window!, { filters: FILTERS, properties: ['openFile'] });
+  const { canceled, filePaths } = await dialog.showOpenDialog(window!, { filters: OPEN_FILTERS, properties: ['openFile'] });
   return canceled || !filePaths[0] ? null : openPath(filePaths[0]);
+});
+handle('autosave', (path: string | null, content: string) => {
+  if (path !== null && !allowed.has(path)) throw new Error('This file was not opened in the app');
+  return recovery.write(path, content);
+});
+handle('finish-recovery', (outcome: 'saved' | 'discarded', next?: string) => recovery.finish(outcome, next && offered.has(next) ? next : null));
+handle('recoveries', async () => offer(await recovery.left()));
+handle('open-recovery', (file: string) => {
+  if (!offered.has(file)) throw new Error('This is not a recovery file');
+  return openRecovery(file);
+});
+handle('discard-recoveries', (files: string[]) => recovery.discard(files.filter((file) => offered.has(file))));
+const defaultsFile = join(app.getPath('userData'), 'defaults.json');
+handle('defaults', async (): Promise<Defaults> => {
+  const saved = existsSync(defaultsFile) ? JSON.parse(await readFile(defaultsFile, 'utf8')) as Partial<Defaults> : {};
+  return { id: randomUUID(), preamble: '', settings: {}, ...saved };
+});
+handle('set-defaults', async ({ id, preamble, settings }: Defaults) => void await writeSafely(defaultsFile, JSON.stringify({ id, preamble, settings }, null, 1)));
+handle('show-recovery', () => {
+  if (!recovery.current) return false;
+  shell.showItemInFolder(recovery.current);
+  return true;
 });
 ipcMain.on('state', (_, next: typeof state) => {
   state = next;
   window?.setTitle(`${state.dirty ? '• ' : ''}${state.name ?? 'Untitled'} – ${APP_NAME}`);
 });
+nativeTheme.themeSource = 'dark'; // until the page says otherwise
+ipcMain.on('theme', (_, theme: unknown) => { nativeTheme.themeSource = theme === 'light' ? 'light' : 'dark'; });
 ipcMain.on('ready', () => {
   pageReady = true;
   const path = pendingFile;
   pendingFile = null;
   if (path) void openFromOutside(path);
+  else void recovery.left().then((files) => { if (files.length) window?.webContents.send('offer-recovery'); });
 });
 ipcMain.on('close', () => window?.close());
 
 function createWindow() {
   window = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 700, minHeight: 480, show: false, title: APP_NAME, backgroundColor: '#f5f5f9',
+    width: 1400, height: 900, minWidth: 700, minHeight: 480, show: false, title: APP_NAME,
+    ...app.isPackaged ? {} : { icon: resolve(DIST, '../build/icon.png') }, // the installed app has it built in
+    backgroundColor: '#181a20',
     webPreferences: { preload: join(DIST, 'backend/preload.cjs'), sandbox: true, contextIsolation: true },
   });
   pageReady = false;
   state = { name: null, dirty: false };
-  window.once('ready-to-show', () => { window?.maximize(); window?.show(); });
+  window.once('ready-to-show', () => {
+    // Tests must not take the keyboard from whoever is at the computer.
+    if (process.env.KERN_IN_BACKGROUND) { window?.showInactive(); return; }
+    window?.maximize();
+    window?.show();
+  });
   window.on('page-title-updated', (event) => event.preventDefault());
   window.on('closed', () => { window = null; });
   window.on('close', (event) => {
@@ -137,16 +225,34 @@ function createWindow() {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  // If the editor itself crashes, start it again; it then offers the recovery file.
+  let lastCrash = 0;
+  window.webContents.on('render-process-gone', (_, { reason }) => {
+    if (reason === 'clean-exit' || !window) return;
+    pageReady = false;
+    state = { name: null, dirty: false };
+    recovery.current = null;
+    if (Date.now() - lastCrash < 10_000) {
+      dialog.showErrorBox(APP_NAME, `${APP_NAME} stopped working (${reason}). Unsaved work is in its recovery file, and is offered at the next start.`);
+      window.destroy();
+      return;
+    }
+    lastCrash = Date.now();
+    window.webContents.reload();
+  });
   void window.loadURL(PAGE);
 }
 
 async function askBeforeClosing() {
   const { response } = await dialog.showMessageBox(window!, {
-    type: 'warning', message: `Save the changes to "${state.name ?? 'Untitled'}"?`, detail: 'Otherwise they will be lost.',
+    type: 'warning', message: `Save the changes to "${state.name ?? 'Untitled'}"?`, detail: 'If you do not, their recovery copy goes to the recycle bin.',
     buttons: ['Save', "Don't save", 'Cancel'], defaultId: 0, cancelId: 2, noLink: true,
   });
   if (response === 0) window?.webContents.send('save-and-close');
-  if (response === 1) window?.destroy();
+  if (response === 1) {
+    await recovery.finish('discarded').catch(() => {});
+    window?.destroy();
+  }
 }
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -166,8 +272,9 @@ else {
 }
 
 function start() {
-  // The editor has its own menus. macOS needs a system menu for copy and paste to work.
-  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+  // The editor has its own menus. macOS needs a system menu for copy and paste to work; the usual one
+  // would also take Cmd+M (a formula here) and Cmd+R (which reloads the page).
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
   protocol.handle('app', (request) => {
     const root = join(DIST, 'frontend');
     const path = resolve(root, `.${decodeURIComponent(new URL(request.url).pathname)}`);

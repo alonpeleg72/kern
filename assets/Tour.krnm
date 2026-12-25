@@ -471,7 +471,7 @@
       "content": [
        {
         "type": "text",
-        "text": "נובע ממשוואה "
+        "text": "נובע מתוך "
        },
        {
         "type": "reference",
@@ -511,8 +511,8 @@
     "type": "box",
     "attrs": {
      "title": "תיבת טקסט",
-     "fill": "#f3f0ff",
-     "stroke": "#7048e8",
+     "fill": "#e8f1ff",
+     "stroke": "#1c66dc",
      "thickness": 1,
      "radius": 4,
      "inset": 0.8,
@@ -748,6 +748,90 @@
     }
    },
    {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "ומה שאין ב־Typst כתוב ב־LaTeX: "
+     },
+     {
+      "type": "mathInline",
+      "attrs": {
+       "latex": "\\ce{2H2 + O2 -> 2H2O}"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "mathInline",
+      "attrs": {
+       "latex": "\\boxed{E=mc^2}"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", וגם TikZ:"
+     }
+    ]
+   },
+   {
+    "type": "latex",
+    "attrs": {
+     "scale": 120,
+     "align": "center"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "\\begin{tikzcd}\n  A \\arrow[r, \"f\"] \\arrow[d] & B \\arrow[d, \"g\"] \\\\\n  C \\arrow[r] & D\n\\end{tikzcd}"
+     }
+    ]
+   },
+   {
+    "type": "environment",
+    "attrs": {
+     "kind": "theorem",
+     "title": "Lagrange",
+     "numbered": true,
+     "label": "thm:lag"
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "An English theorem in a Hebrew document is set in English, by itself: "
+       },
+       {
+        "type": "mathInline",
+        "attrs": {
+         "latex": "|H|"
+        }
+       },
+       {
+        "type": "text",
+        "text": " divides "
+       },
+       {
+        "type": "mathInline",
+        "attrs": {
+         "latex": "|G|"
+        }
+       },
+       {
+        "type": "text",
+        "text": "."
+       }
+      ]
+     }
+    ]
+   },
+   {
     "type": "float",
     "attrs": {
      "kind": "image",
@@ -759,7 +843,7 @@
      {
       "type": "image",
       "attrs": {
-       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiM3MDQ4ZTgiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjQ1IiByPSIzMCIgZmlsbD0iI2ZmZDQzYiIvPjwvc3ZnPg==",
+       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiMxYzY2ZGMiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjQ1IiByPSIzMCIgZmlsbD0iI2ZmZDQzYiIvPjwvc3ZnPg==",
        "width": 80,
        "align": "center",
        "alt": "a circle"
@@ -768,7 +852,7 @@
      {
       "type": "image",
       "attrs": {
-       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiM3MDQ4ZTgiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjQ1IiByPSIzMCIgZmlsbD0iI2ZmZDQzYiIvPjwvc3ZnPg==",
+       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiMxYzY2ZGMiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjQ1IiByPSIzMCIgZmlsbD0iI2ZmZDQzYiIvPjwvc3ZnPg==",
        "width": 50,
        "align": "center",
        "alt": ""

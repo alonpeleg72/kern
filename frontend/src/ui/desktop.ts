@@ -9,6 +9,9 @@ const plain = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => (...
 
 export const desktop = (bridge && {
   ...bridge,
-  compile: plain(bridge.compile), exportDocument: plain(bridge.exportDocument), open: plain(bridge.open),
+  compile: plain(bridge.compile), latex: plain(bridge.latex), exportDocument: plain(bridge.exportDocument), open: plain(bridge.open),
   openTour: plain(bridge.openTour), recent: plain(bridge.recent), save: plain(bridge.save),
+  autosave: plain(bridge.autosave), finishRecovery: plain(bridge.finishRecovery), recoveries: plain(bridge.recoveries),
+  openRecovery: plain(bridge.openRecovery), discardRecoveries: plain(bridge.discardRecoveries), showRecovery: plain(bridge.showRecovery),
+  defaults: plain(bridge.defaults), setDefaults: plain(bridge.setDefaults),
 }) as Desktop; // absent only in tests, which do not use it

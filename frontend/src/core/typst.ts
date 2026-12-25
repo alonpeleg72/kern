@@ -68,6 +68,10 @@ export function detectDirection(text: string): Direction | null {
   return /[\u0590-\u08FF\uFB1D-\uFDFF]/.test(first) ? 'rtl' : 'ltr';
 }
 
+export function countLetters(text: string): { hebrew: number; latin: number } {
+  return { hebrew: text.match(/[\u0590-\u08FF\uFB1D-\uFDFF]/g)?.length ?? 0, latin: text.match(/[A-Za-z\u00C0-\u052F]/g)?.length ?? 0 };
+}
+
 /** Turns anything typed as a label into something Typst accepts. */
 export function cleanLabel(label: unknown): string {
   return String(label ?? '').trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_:-]/gu, '');

@@ -1,8 +1,18 @@
 // The right-hand pane: typeset pages or the generated Typst, and problems.
 import type { CompileResponse, Diagnostic } from '../../../shared/app.ts';
 import type { Generated } from '../core/generate.ts';
+import { withPictures } from '../core/pictures.ts';
 import { desktop } from './desktop.ts';
 import { h } from './dom.ts';
+
+const darkPages = () => {
+  const { theme, pages } = document.documentElement.dataset;
+  return theme === 'dark' && pages === 'dark';
+};
+
+// Turns a photo's colours back, over white: a see-through chart would otherwise vanish in the dark.
+const PHOTO = `<defs><filter id="kern-photo" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#fff" result="w"/><feMerge><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+const BACK = 'style="filter: url(#kern-photo) invert(1) hue-rotate(180deg)"';
 
 const DELAY = 250;
 
@@ -11,14 +21,21 @@ export function createPreview(produce: () => Generated, goToBlock: (index: numbe
   const source = h('pre', { class: 'source', dir: 'ltr', hidden: true });
   const problems = h('ul', { class: 'problems' });
   const status = h('span', { class: 'status' });
-  const element = h('section', { class: 'preview' }, pages, source, problems);
+  const element = h('section', { class: 'preview', tabindex: '-1' }, pages, source, problems);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let again = false;
   let url = '';
 
-  async function showPages({ svg, pages: boxes }: CompileResponse) {
-    if (!svg) return; // keep the last good version on screen
+  let last: CompileResponse | null = null;
+
+  async function showPages(response: CompileResponse) {
+    if (!response.svg) return; // keep the last good version on screen
+    last = response;
+    const { pages: boxes } = response;
+    // Dark pages are recoloured as a whole (style.css); photos on them are turned back here.
+    const svg = !darkPages() ? response.svg
+      : response.svg.replace(/<svg [^>]*>/, (tag) => tag + PHOTO).replace(/<image (?=[^>]*?href="data:image\/(?!svg))/g, `<image ${BACK} `);
     const next = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     // An <img> cannot run scripts, whatever the document contains. Load it before swapping to avoid flicker.
     const image = h('img', { src: next, alt: '' });
@@ -54,7 +71,7 @@ export function createPreview(produce: () => Generated, goToBlock: (index: numbe
     running = true;
     const started = performance.now();
     try {
-      const generated = produce();
+      const generated = await withPictures(produce, desktop.latex);
       source.textContent = generated.source;
       const result = await desktop.compile(generated);
       await showPages(result);
@@ -74,6 +91,8 @@ export function createPreview(produce: () => Generated, goToBlock: (index: numbe
   return {
     element, status,
     refresh() { clearTimeout(timer); timer = setTimeout(run, DELAY); },
+    /** After a change of colours. */
+    recolour() { if (last) void showPages(last); },
     showSource(on: boolean) { source.hidden = !on; pages.hidden = on; },
   };
 }

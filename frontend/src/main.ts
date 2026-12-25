@@ -3,26 +3,31 @@ import { Editor, Extension } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
 import { MathfieldElement } from 'mathlive';
 import 'mathlive/fonts.css';
-import { APP_NAME } from '../../shared/app.ts';
+import { APP_NAME, type Defaults } from '../../shared/app.ts';
 import type { DocNode } from './core/feature.ts';
-import { generate } from './core/generate.ts';
-import { SETTING_FIELDS } from './core/settings.ts';
+import { documentLanguage, generate } from './core/generate.ts';
+import { defaults, fullPreamble, loadDefaults, newSettings, pickDefaults } from './core/defaults.ts';
+import { SETTING_FIELDS, defaultSettings } from './core/settings.ts';
 import { onSettingsChange, state, updateSettings } from './core/state.ts';
 import { features } from './features/index.ts';
 import { editBibliography } from './features/references.ts';
 import './fonts.css';
 import './style.css';
-import { openDialog, promptForm } from './ui/dialog.ts';
+import { openDialog, promptForm, toast } from './ui/dialog.ts';
 import { desktop } from './ui/desktop.ts';
 import { createDocuments } from './ui/documents.ts';
 import { h, shortcutText } from './ui/dom.ts';
 import { createInspector } from './ui/inspector.ts';
 import { createMathBar } from './ui/math-bar.ts';
+import { CHORDS } from './ui/math-keys.ts';
 import { createPreview } from './ui/preview.ts';
 import { createMenu, createToolbar, insertGroups } from './ui/toolbar.ts';
 
 MathfieldElement.fontsDirectory = null; // loaded by fonts.css
 MathfieldElement.soundsDirectory = null;
+
+try { loadDefaults(await desktop.defaults()); } catch (error) { toast(`Your defaults could not be read: ${(error as Error).message}`, 'error'); }
+Object.assign(state.settings, newSettings());
 
 const allActions = features.flatMap((feature) => [...(feature.toolbar ?? []), ...(feature.insert ?? [])]);
 const Shortcuts = Extension.create({
@@ -40,8 +45,9 @@ const editor = new Editor({
   editorProps: { attributes: { 'aria-label': 'Document', spellcheck: 'true' } },
 });
 
-const produce = () => generate(editor.getJSON() as DocNode, state.settings, features);
+const produce = () => generate(editor.getJSON() as DocNode, { ...state.settings, latexPreamble: fullPreamble(state.settings) }, features);
 const preview = createPreview(produce, (index) => {
+  if (view === 'pages') setView('both');
   let position = 0;
   editor.state.doc.forEach((_, offset, i) => { if (i === index) position = offset; });
   editor.view.dispatch(editor.state.tr.setSelection(Selection.near(editor.state.doc.resolve(position + 1))).scrollIntoView());
@@ -51,41 +57,115 @@ const preview = createPreview(produce, (index) => {
 const title = h('span', { class: 'document-name', dir: 'auto' });
 const showTitle = () => {
   title.textContent = `${state.name ?? 'Untitled'}${state.dirty ? ' •' : ''}`;
+  title.title = documents.recoveryFile() ? `Recovery copy: ${documents.recoveryFile()}` : '';
   desktop.setState({ name: state.name, dirty: state.dirty });
 };
 const documents = createDocuments(editor, produce, showTitle);
 
+function applyLanguage() {
+  paper.dir = documentLanguage(editor.getJSON() as DocNode, state.settings) === 'he' ? 'rtl' : 'ltr';
+}
 function applySettings() {
-  const { lang, font, hebrewFont, fontSize, pageFill, headingNumbering, numberEquations } = state.settings;
-  paper.dir = lang === 'he' ? 'rtl' : 'ltr';
-  paper.dataset.lang = lang;
-  paper.style.setProperty('--font', `"${font}", "${hebrewFont}"`);
+  const { font, hebrewFont, fontSize, pageFill, headingNumbering, numberEquations } = state.settings;
+  applyLanguage();
+  // MathLive's text font is Computer Modern, like the default font, which only the compiler has.
+  paper.style.setProperty('--font', `"${font}", KaTeX_Main, "${hebrewFont}"`);
   paper.style.setProperty('--size', `${fontSize}pt`);
   paper.style.background = pageFill || '';
   paper.classList.toggle('number-headings', !!headingNumbering);
   paper.classList.toggle('number-equations', numberEquations);
   preview.refresh();
 }
-const changed = () => { state.dirty = true; showTitle(); };
+const changed = () => { state.dirty = true; showTitle(); documents.changed(); };
 onSettingsChange(() => { applySettings(); changed(); });
-editor.on('update', () => { changed(); preview.refresh(); });
+editor.on('update', () => { applyLanguage(); changed(); preview.refresh(); });
 
 async function editSettings() {
-  const values = await promptForm('Document settings', SETTING_FIELDS, state.settings);
-  if (values) updateSettings(values);
+  const fields = { ...SETTING_FIELDS, 'LaTeX preamble': [...SETTING_FIELDS['LaTeX preamble'], MY_PREAMBLE] };
+  const button = (label: string, title: string, onclick: () => void) => h('button', { type: 'button', title, onclick }, label);
+  const values = await promptForm('Document settings', fields, { ...state.settings, myPreamble: defaults.preamble }, 'OK', (current, set) => [
+    button('Make these my defaults', 'New documents will start with these settings, except the title, the date and this document\'s preamble', () =>
+      void saveDefaults({ settings: pickDefaults(current) }).then((saved) => { if (saved) toast('New documents will start with these settings'); })),
+    button('Use my defaults', 'Give this document the settings new documents start with', () => {
+      const { author, ...settings } = pickDefaults(newSettings());
+      set(author ? { ...settings, author } : settings);
+    }),
+    button('Original settings', 'Give this document the settings Kern came with', () => { const { author: _, ...settings } = pickDefaults(defaultSettings()); set(settings); }),
+  ]);
+  if (!values) return;
+  const { myPreamble, ...settings } = values;
+  if (myPreamble !== defaults.preamble) await saveDefaults({ preamble: myPreamble });
+  updateSettings(settings);
+}
+const MY_PREAMBLE = { key: 'myPreamble', label: 'Mine, in every document', type: 'textarea', default: '' } as const;
+async function saveDefaults(changes: Partial<Defaults>): Promise<boolean> {
+  try {
+    await desktop.setDefaults({ ...defaults, ...changes });
+    Object.assign(defaults, changes);
+    return true;
+  } catch (error) {
+    toast(`Your defaults could not be saved: ${(error as Error).message}`, 'error');
+    return false;
+  }
 }
 const showHelp = () => void openDialog('Shortcuts', () => [h('table', { class: 'help' }, ...[
   ...allActions.filter((action) => action.shortcut).map(({ label, shortcut }) => [label, shortcutText(shortcut)]),
+  ...Object.values(VIEWS).map(([label, key]) => [`View: ${label.toLowerCase()}`, key]),
+  ...Object.entries(CHORDS).map(([code, [label]]) => [`In a formula: ${label.toLowerCase()}`, `Alt+M  ${code.replace(/^(Key|Digit)/, '').replace('Minus', '-')}`]),
+  ['In a formula: Greek letter', 'Alt+M  G  a'], ['In a formula: leave this part', 'Space'],
   ['Formula while typing', '$x^2$'], ['Heading while typing', '# text'], ['List while typing', '- text  or  1. text'], ['Code while typing', '```'],
 ].map(([label, keys]) => h('tr', {}, h('td', {}, label), h('td', {}, h('kbd', {}, keys)))))]);
 
 const viewButton = h('button', { type: 'button', onclick: () => {
   const on = viewButton.classList.toggle('active');
   preview.showSource(on);
+  if (on && view === 'editor') setView('both');
 } }, 'Typst source');
-const paneButton = h('button', { type: 'button', class: 'active', onclick: () => {
-  main.classList.toggle('no-preview', !paneButton.classList.toggle('active'));
-} }, 'Preview');
+// What is on screen: the editor, the typeset pages, or both side by side.
+const VIEWS = { editor: ['Editor', 'F7'], both: ['Side by side', 'F8'], pages: ['Pages', 'F9'] } as const;
+type View = keyof typeof VIEWS;
+let view: View = 'both';
+const viewButtons = Object.entries(VIEWS).map(([name, [label, key]]) =>
+  h('button', { type: 'button', title: key, onclick: () => setView(name as View) }, label));
+
+function setView(next: View) {
+  view = next;
+  localStorage.setItem('view', view);
+  document.querySelector<HTMLElement>('#app')!.dataset.view = view;
+  Object.keys(VIEWS).forEach((name, i) => {
+    viewButtons[i]!.classList.toggle('active', name === view);
+    viewButtons[i]!.setAttribute('aria-pressed', String(name === view));
+  });
+  if (view === 'pages') preview.element.focus();
+  else editor.commands.focus();
+}
+window.addEventListener('keydown', (event) => {
+  const next = Object.keys(VIEWS).find((name) => VIEWS[name as View][1] === event.key) as View | undefined;
+  if (!next || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  setView(next);
+}, { capture: true });
+
+// Colours. Dark unless chosen otherwise; the typeset pages can stay white. Files and exports are not affected.
+const colours = document.documentElement.dataset;
+const themeButton = h('button', { type: 'button', onclick: () => setColours(colours.theme === 'dark' ? 'light' : 'dark', colours.pages!) });
+const pagesButton = h('button', { type: 'button', class: 'dark-only', title: 'Show the typeset pages dark too. Exports are always as designed.',
+  onclick: () => setColours(colours.theme!, colours.pages === 'dark' ? 'light' : 'dark') }, 'Dark pages');
+
+function setColours(theme: string, pages: string) {
+  colours.theme = theme;
+  colours.pages = pages;
+  localStorage.setItem('theme', theme);
+  localStorage.setItem('dark-pages', pages);
+  themeButton.textContent = theme === 'dark' ? '☀' : '☾';
+  themeButton.title = theme === 'dark' ? 'Light theme' : 'Dark theme';
+  themeButton.setAttribute('aria-label', themeButton.title);
+  pagesButton.classList.toggle('active', pages === 'dark');
+  pagesButton.setAttribute('aria-pressed', String(pages === 'dark'));
+  desktop.setTheme(theme === 'light' ? 'light' : 'dark');
+  preview.recolour();
+}
+setColours(localStorage.getItem('theme') === 'light' ? 'light' : 'dark', localStorage.getItem('dark-pages') === 'light' ? 'light' : 'dark');
 
 const main = h('main', {}, h('section', { class: 'desk' }, paper), preview.element);
 document.querySelector('#app')!.append(
@@ -95,11 +175,12 @@ document.querySelector('#app')!.append(
     h('button', { type: 'button', onclick: () => void editSettings() }, 'Document'),
     h('button', { type: 'button', onclick: () => void editBibliography() }, 'Bibliography'),
     h('button', { type: 'button', onclick: showHelp }, 'Shortcuts'),
-    title, preview.status, viewButton, paneButton),
+    title, preview.status, pagesButton, themeButton, viewButton, h('div', { class: 'views', role: 'group', 'aria-label': 'View' }, ...viewButtons)),
   createToolbar(editor), createMathBar(), createInspector(editor), main);
 applySettings();
 showTitle();
-editor.commands.focus();
+const savedView = localStorage.getItem('view');
+setView(savedView && savedView in VIEWS ? savedView as View : 'both');
 desktop.ready();
 
 if (import.meta.env.DEV) Object.assign(window, { editor, produce });

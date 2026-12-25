@@ -1,6 +1,5 @@
 // Sends work to compile-process.ts, and restarts it if it crashes or never finishes.
 import { utilityProcess, type UtilityProcess } from 'electron';
-import type { CompileRequest } from '../shared/app.ts';
 import type { Answer, Job } from './compile-process.ts';
 
 const TIMEOUT = 30_000;
@@ -14,18 +13,18 @@ export class CompileClient {
 
   constructor(script: string, assets: string) { this.script = script; this.assets = assets; }
 
-  run<T>(kind: Job['kind'], request: CompileRequest): Promise<T> {
+  run<T>(kind: Job['kind'], request: Job['request']): Promise<T> {
     const child = this.child ?? this.start();
     const id = ++this.lastId;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.stop('Typesetting took too long. Is there an endless loop in a Typst block?'), TIMEOUT);
+      const timer = setTimeout(() => this.stop('Typesetting took too long. Is there an endless loop in a Typst or LaTeX block?'), TIMEOUT);
       this.waiting.set(id, ({ result, error }) => {
         clearTimeout(timer);
         this.waiting.delete(id);
         if (error === undefined) resolve(result as T);
         else reject(new Error(error));
       });
-      child.postMessage({ id, kind, request } satisfies Job);
+      child.postMessage({ id, kind, request } as Job);
     });
   }
 

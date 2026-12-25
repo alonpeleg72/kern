@@ -1,4 +1,5 @@
 // Document-wide settings. The Document dialog is generated from SETTING_FIELDS.
+import type { Assets } from '../../../shared/app.ts';
 import type { Field } from './feature.ts';
 
 const NUMBERINGS = [['', 'None'], ['1.1', '1.1'], ['1.', '1.'], ['I.1', 'I.1'], ['A.1', 'A.1'], ['א.1', 'א.1']] as const;
@@ -13,7 +14,7 @@ export const SETTING_FIELDS = {
     { key: 'title', label: 'Title', type: 'text', default: '' },
     { key: 'author', label: 'Author', type: 'text', default: '' },
     { key: 'date', label: 'Date', type: 'text', default: '' },
-    { key: 'lang', label: 'Main language', type: 'select', default: 'he', options: [['he', 'Hebrew (right to left)'], ['en', 'English (left to right)']] },
+    { key: 'lang', label: 'Main language', type: 'select', default: 'auto', options: [['auto', 'Automatic, from the text'], ['en', 'English (left to right)'], ['he', 'Hebrew (right to left)']] },
   ],
   Page: [
     { key: 'paper', label: 'Paper', type: 'select', default: 'a4', options: [['a4', 'A4'], ['a5', 'A5'], ['us-letter', 'US Letter']] },
@@ -38,22 +39,41 @@ export const SETTING_FIELDS = {
     { key: 'separateEnvCounters', label: 'Count theorems, lemmas… separately', type: 'toggle', default: false },
     { key: 'pageNumbers', label: 'Page numbers', type: 'select', default: '1', options: [['', 'None'], ['1', '1'], ['1 / 1', '1 / 5'], ['i', 'i']] },
   ],
+  'LaTeX preamble': [
+    { key: 'latexPreamble', label: 'Of this document', type: 'textarea', default: '' },
+  ],
 } as const satisfies Record<string, readonly Field[]>;
 
 export interface Settings {
-  title: string; author: string; date: string; lang: 'he' | 'en';
+  title: string; author: string; date: string; lang: 'auto' | 'he' | 'en';
   paper: string; margin: number; columns: number; pageFill: string;
   font: string; hebrewFont: string; fontSize: number; justify: boolean;
   lineSpacing: number; paragraphSpacing: number; firstLineIndent: number;
   headingNumbering: string; numberEquations: boolean; separateEnvCounters: boolean; pageNumbers: string;
+  latexPreamble: string;
   /** BibTeX, edited in its own dialog. */
   bibliography: string; bibliographyStyle: string;
+  /** Files that Typst code in the document uses, by path; base64. */
+  files: Assets;
 }
+
+/** Settings with the language decided. */
+export type DocumentSettings = Settings & { lang: 'he' | 'en' };
 
 export function defaultSettings(): Settings {
   const fields: Field[] = Object.values(SETTING_FIELDS).flat();
   return {
     ...Object.fromEntries(fields.map((field) => [field.key, field.default])),
-    bibliography: '', bibliographyStyle: 'ieee',
+    bibliography: '', bibliographyStyle: 'ieee', files: {},
   } as unknown as Settings;
+}
+
+const PAPER_WIDTH: Record<string, number> = { a4: 595.28, a5: 419.53, 'us-letter': 612 };
+const COLUMN_GAP = 0.04;
+
+/** Width of a line of text, in points. */
+export function textWidth({ paper, margin, columns }: Pick<Settings, 'paper' | 'margin' | 'columns'>): number {
+  const page = (PAPER_WIDTH[paper] ?? 595.28) - 2 * margin * 28.3465;
+  const count = Math.max(1, Math.round(columns));
+  return Math.max(50, Math.round(page * (1 - COLUMN_GAP * (count - 1)) / count));
 }

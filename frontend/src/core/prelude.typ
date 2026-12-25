@@ -21,9 +21,12 @@
   )
   set block(spacing: paragraph-spacing)
   set heading(numbering: heading-numbering)
+  // A heading in the other language keeps its place between the number and the dots (Unicode isolates).
+  show outline.entry: it => link(it.element.location(), it.indented(it.prefix(),
+    [\u{2068}#it.body()\u{2069} #box(width: 1fr, it.fill) #it.page()]))
   set math.equation(numbering: equation-numbering)
   show math.equation: set text(font: ("New Computer Modern Math", (name: hebrew-font, covers: hebrew)))
-  show link: set text(fill: rgb("#1a5fb4"))
+  show link: it => if type(it.dest) == location { it } else { text(fill: rgb("#1a5fb4"), it) } // not in the contents
   show raw: set text(font: ("Consolas", "DejaVu Sans Mono"), dir: ltr)
   // Environments and algorithms are figures only so that they can be numbered and referenced.
   show figure: it => if type(it.kind) == str and it.kind.starts-with("env") { it.body } else { it }
@@ -132,4 +135,4 @@
 #let logo-latex = _logo({ [L]; h(-0.32em); box(move(dy: -0.2em, text(0.7em)[A])); h(-0.13em); logo-tex })
 #let logo-lyx = _logo({ [L]; h(-0.12em); box(move(dy: 0.22em)[Y]); h(-0.12em); [X] })
 #let logo-typst = box(text(font: "Libertinus Serif", weight: "bold", fill: rgb("#239dad"))[typst])
-#let logo-kern = box(text(font: "Libertinus Serif", weight: "bold")[K#h(-0.06em)#text(fill: rgb("#7048e8"))[ern]])
+#let logo-kern = box(text(font: "Libertinus Serif", weight: "bold")[K#h(-0.06em)#text(fill: rgb("#1c66dc"))[ern]])

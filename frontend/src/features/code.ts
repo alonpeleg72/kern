@@ -30,7 +30,7 @@ const ALGORITHM_KEYWORDS = [
   'return', 'function', 'procedure', 'end', 'break', 'continue', 'and', 'or', 'not', 'in', 'true', 'false',
   'קלט', 'פלט', 'אם', 'אז', 'אחרת', 'עבור', 'לכל', 'כל עוד', 'בצע', 'חזור', 'עד', 'החזר', 'פונקציה', 'סיום', 'וגם', 'או', 'לא',
 ];
-const CODE_NODES = ['codeBlock', 'algorithm', 'rawTypst'];
+const CODE_NODES = ['codeBlock', 'algorithm', 'rawTypst', 'latex'];
 
 const CodeBlock = CodeBlockLowlight.extend({
   addAttributes: () => fieldAttributes(CODE_FIELDS),
@@ -153,12 +153,12 @@ export const code: Feature = {
     },
     algorithm(node, ctx) {
       const { title, numbered, numbers } = node.attrs ?? {};
-      return `#algorithm(${args({
-        name: ctx.settings.lang === 'he' ? '[אלגוריתם]' : '[Algorithm]',
+      return ctx.directed(plainText(node).replace(/\$[^$]*\$/g, ''), () => `#algorithm(${args({
+        name: ctx.dir === 'rtl' ? '[אלגוריתם]' : '[Algorithm]',
         title: title ? `[${ctx.rich(title)}]` : undefined,
         numbered: numbered === false ? 'false' : undefined,
         numbers: numbers === false ? 'false' : undefined,
-      })}, (\n${algorithmLines(plainText(node), ctx)}\n))${ctx.label(node)}`;
+      })}, (\n${algorithmLines(plainText(node), ctx)}\n))${ctx.label(node)}`);
     },
   },
   config: {

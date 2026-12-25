@@ -2,6 +2,7 @@
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { fieldAttributes, jsonAttribute, type DocNode, type Feature, type Field } from '../core/feature.ts';
 import { generate } from '../core/generate.ts';
+import { withPictures } from '../core/pictures.ts';
 import { shapesToCetz, type Shape } from '../core/shapes.ts';
 import { state } from '../core/state.ts';
 import { num } from '../core/typst.ts';
@@ -30,7 +31,8 @@ export async function drawingPicture(attrs: Record<string, unknown>): Promise<{ 
     { type: 'rawTypst', content: [{ type: 'text', text: '#set page(width: auto, height: auto, margin: 4pt, numbering: none)' }] },
     { type: 'drawing', attrs },
   ] };
-  const { source, assets } = generate(doc, { ...state.settings, title: '', author: '', date: '', columns: 1, bibliography: '' }, features);
+  const { source, assets } = await withPictures(
+    () => generate(doc, { ...state.settings, title: '', author: '', date: '', columns: 1, bibliography: '' }, features), desktop.latex);
   const { svg, diagnostics } = await desktop.compile({ source, assets });
   return svg ? { url: `data:image/svg+xml,${encodeURIComponent(svg)}` } : { error: diagnostics[0]?.message ?? 'Unknown error' };
 }

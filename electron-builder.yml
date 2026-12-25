@@ -10,5 +10,6 @@ fileAssociations:
   - { ext: krnm, name: Kern document, description: Kern document, role: Editor }
 win: { target: nsis, icon: build/icon.ico }
 nsis: { oneClick: true, perMachine: false, artifactName: 'Kern-Setup-${version}.${ext}', deleteAppDataOnUninstall: false }
-mac: { target: dmg, category: public.app-category.productivity }
-linux: { target: AppImage, category: Office }
+# Signed without a certificate: Apple's processors refuse apps with no signature at all.
+mac: { target: dmg, identity: '-', hardenedRuntime: false, icon: build/icon.png, category: public.app-category.productivity }
+linux: { target: AppImage, icon: build/icon.png, category: Office }

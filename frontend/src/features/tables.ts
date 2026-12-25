@@ -2,7 +2,7 @@
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import type { Editor } from '@tiptap/core';
 import { fieldAttributes, type DocNode, type Feature, type Field } from '../core/feature.ts';
-import { args, num } from '../core/typst.ts';
+import { args, num, plainText } from '../core/typst.ts';
 import { pickGridSize } from '../ui/grid-picker.ts';
 
 const FIELDS: Field[] = [
@@ -32,7 +32,7 @@ export const tables: Feature = {
   name: 'tables',
   extensions: [StyledTable.configure({ resizable: true }), TableRow, TableHeader, TableCell],
   nodes: {
-    table(node, ctx) {
+    table: (node, ctx) => ctx.directed(plainText(node), () => {
       const rows = node.content ?? [];
       const { lines, cellAlign, fit } = node.attrs ?? {};
       const cell = ({ type, attrs = {}, content }: DocNode) => {
@@ -53,7 +53,7 @@ export const tables: Feature = {
         stroke: lines === 'none' ? 'none' : lines === 'book' ? '(x: none, y: 0.5pt)' : '0.5pt',
         inset: '0.6em',
       })},\n${written.filter(Boolean).map((row) => `  ${row},`).join('\n')}\n))`;
-    },
+    }),
   },
   config: {
     table: {

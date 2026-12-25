@@ -1,0 +1,47 @@
+# Tests Kern and makes its installers on all three systems. Run it by hand from the Actions tab, or push
+# a tag such as v0.6.0. The installers are attached to the run.
+name: Build
+on:
+  workflow_dispatch:
+  push: { tags: ['v*'] }
+permissions: { contents: read }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - if: runner.os != 'Linux'
+        run: npm run test:app
+      - if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # lets Electron's sandbox start
+          xvfb-run -a npm run test:app
+      - run: npm run dist
+      - name: Test the packaged app
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) kern=release/win-unpacked/Kern.exe ;;
+            macOS) kern=$(ls -d release/mac*/Kern.app)/Contents/MacOS/Kern ; codesign --verify --deep --strict release/mac*/Kern.app ;;
+            Linux) kern=release/linux-unpacked/kern ; start="xvfb-run -a" ;;
+          esac
+          $start node tests/app.e2e.ts "$kern"
+          $start node tests/recovery.e2e.ts "$kern"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kern-${{ runner.os }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+          if-no-files-found: error

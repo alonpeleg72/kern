@@ -32,7 +32,7 @@ export function createControl(field: Field, initial: FieldValue, onChange: (valu
     return { element: label(h('span', { class: 'color' }, input, clear)), input, set };
   }
   if (field.type === 'textarea') {
-    const input = h('textarea', { rows: 8, dir: 'auto', spellcheck: 'false', oninput: () => onChange(input.value) });
+    const input = h('textarea', { rows: 8, placeholder: field.key.endsWith('reamble') ? '\\newcommand{\\RR}{\\mathbb{R}}\n\\usepackage{…}' : undefined, dir: 'auto', spellcheck: 'false', oninput: () => onChange(input.value) });
     const set = (value: FieldValue) => { input.value = String(value ?? ''); };
     set(initial);
     return { element: label(input), input, set };

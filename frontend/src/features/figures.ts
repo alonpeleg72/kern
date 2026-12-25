@@ -97,7 +97,7 @@ export const figures: Feature = {
       const position = /^(start|end)$/.test(attrs.align) ? attrs.align : 'center';
       return `#align(${position}, image(${str(file)}, width: ${num(attrs.width, 60)}%${attrs.alt ? `, alt: ${str(attrs.alt)}` : ''}))`;
     },
-    float(node, ctx) {
+    float: (node, ctx) => ctx.directed(plainText(node), () => {
       const { kind, placement, columns, captionTop } = node.attrs ?? {};
       const parts = (node.content ?? []).filter((child) => child.type !== 'caption');
       const caption = node.content?.find((child) => child.type === 'caption');
@@ -112,7 +112,7 @@ export const figures: Feature = {
         caption: hasCaption ? `figure.caption(position: ${captionTop ? 'top' : 'bottom'})[${ctx.inline(caption.content)}]` : undefined,
       })})[\n${body}\n]${ctx.label(node)}`;
       return figure;
-    },
+    }),
   },
   config: { image: { title: 'Image', fields: IMAGE_FIELDS }, float: { title: 'Float', fields: FLOAT_FIELDS } },
   insert: [
