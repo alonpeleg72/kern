@@ -1,0 +1,1077 @@
+{
+ "app": "Kern",
+ "version": 1,
+ "settings": {
+  "title": "סיור ב־Kern",
+  "author": "צוות הפרויקט",
+  "date": "",
+  "lang": "he",
+  "bibliography": "@book{knuth,\n  author = {Donald E. Knuth},\n  title = {The TeXbook},\n  publisher = {Addison-Wesley},\n  year = {1984}\n}"
+ },
+ "content": {
+  "type": "doc",
+  "attrs": {},
+  "content": [
+   {
+    "type": "contents",
+    "attrs": {}
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 1,
+     "label": "sec:text"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "טקסט"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "פסקה עם "
+     },
+     {
+      "type": "text",
+      "text": "מודגש",
+      "marks": [
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "קו תחתון",
+      "marks": [
+       {
+        "type": "underline"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "קו חוצה",
+      "marks": [
+       {
+        "type": "strike"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "צבע",
+      "marks": [
+       {
+        "type": "textStyle",
+        "attrs": {
+         "color": "#c92a2a"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "הדגשה",
+      "marks": [
+       {
+        "type": "highlight",
+        "attrs": {
+         "color": "#ffec99"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "גופן אחר",
+      "marks": [
+       {
+        "type": "textStyle",
+        "attrs": {
+         "fontFamily": "Arial",
+         "fontSize": "15pt"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " ו־"
+     },
+     {
+      "type": "text",
+      "text": "code()",
+      "marks": [
+       {
+        "type": "code"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ". גם צה\"ל נכתב נכון, ו־English באמצע."
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "An English paragraph is detected and set from left to right, with "
+     },
+     {
+      "type": "text",
+      "text": "italics",
+      "marks": [
+       {
+        "type": "italic"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", x"
+     },
+     {
+      "type": "text",
+      "text": "2",
+      "marks": [
+       {
+        "type": "superscript"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " and H"
+     },
+     {
+      "type": "text",
+      "text": "2",
+      "marks": [
+       {
+        "type": "subscript"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "O."
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "align": "center",
+     "fill": "#e7f5ff"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "פסקה ממורכזת עם רקע"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "align": "justify",
+     "indent": 2,
+     "spacing": 1.5
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "פסקה מוזחת ומיושרת לשני הצדדים, עם רווח של שורה וחצי. הטקסט ארוך מספיק כדי לגלוש לשורה נוספת ולהראות את היישור ואת הרווח בין השורות בפועל."
+     }
+    ]
+   },
+   {
+    "type": "bulletList",
+    "attrs": {},
+    "content": [
+     {
+      "type": "listItem",
+      "attrs": {},
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {},
+        "content": [
+         {
+          "type": "text",
+          "text": "פריט ראשון"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "attrs": {},
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {},
+        "content": [
+         {
+          "type": "text",
+          "text": "פריט שני"
+         }
+        ]
+       },
+       {
+        "type": "orderedList",
+        "attrs": {
+         "numbering": "(א)"
+        },
+        "content": [
+         {
+          "type": "listItem",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "תת־פריט"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "listItem",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "עוד אחד"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "orderedList",
+    "attrs": {
+     "numbering": "i.",
+     "start": 3
+    },
+    "content": [
+     {
+      "type": "listItem",
+      "attrs": {},
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {},
+        "content": [
+         {
+          "type": "text",
+          "text": "Third in English"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "attrs": {},
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {},
+        "content": [
+         {
+          "type": "text",
+          "text": "Fourth"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 1,
+     "label": ""
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "מתמטיקה וקוד"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "נוסחה בשורה "
+     },
+     {
+      "type": "mathInline",
+      "attrs": {
+       "latex": "f(x)=\\frac{a}{b}+\\sqrt{x}"
+      }
+     },
+     {
+      "type": "text",
+      "text": " ובתצוגה:"
+     }
+    ]
+   },
+   {
+    "type": "mathBlock",
+    "attrs": {
+     "latex": "\\int_0^1 x^2\\differentialD x=\\frac13 \\quad\\text{לכל }n\\in\\mathbb{N}",
+     "label": "eq:int"
+    }
+   },
+   {
+    "type": "mathBlock",
+    "attrs": {
+     "latex": "\\begin{pmatrix}1 & 2\\\\ 3 & 4\\end{pmatrix}\\quad |x|=\\begin{cases}x & \\text{אם }x\\ge0\\\\ -x & \\text{אחרת}\\end{cases}",
+     "numbered": "yes"
+    }
+   },
+   {
+    "type": "codeBlock",
+    "attrs": {
+     "language": "python",
+     "title": "greet.py",
+     "numbers": true,
+     "start": 10,
+     "keywords": "greet, name",
+     "keywordColor": "#c01c28",
+     "background": "#f6f6f6",
+     "frame": true
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "def greet(name):\n    # comment\n    for i in range(3):\n        print(f\"hi {name}\")"
+     }
+    ]
+   },
+   {
+    "type": "algorithm",
+    "attrs": {
+     "title": "מקסימום",
+     "label": "alg:max"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "קלט: מערך $A$ באורך $n$\nfor $i = 1$ to $n$ do\n  if $A[i] > m$ then\n    $m \\gets A[i]$ // update\nreturn $m$"
+     }
+    ]
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 1,
+     "label": ""
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "תיבות וסביבות"
+     }
+    ]
+   },
+   {
+    "type": "environment",
+    "attrs": {
+     "kind": "theorem",
+     "title": "פיתגורס",
+     "numbered": true,
+     "label": "thm:pyt"
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "במשולש ישר זווית "
+       },
+       {
+        "type": "mathInline",
+        "attrs": {
+         "latex": "a^2+b^2=c^2"
+        }
+       },
+       {
+        "type": "text",
+        "text": "."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "environment",
+    "attrs": {
+     "kind": "proof",
+     "numbered": true
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "נובע ממשוואה "
+       },
+       {
+        "type": "reference",
+        "attrs": {
+         "target": "eq:int"
+        }
+       },
+       {
+        "type": "text",
+        "text": "."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "environment",
+    "attrs": {
+     "kind": "definition",
+     "numbered": true,
+     "plain": true
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "הגדרה פשוטה, בלי מסגרת."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "box",
+    "attrs": {
+     "title": "תיבת טקסט",
+     "fill": "#f3f0ff",
+     "stroke": "#7048e8",
+     "thickness": 1,
+     "radius": 4,
+     "inset": 0.8,
+     "width": "100%",
+     "align": "start",
+     "breakable": true
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "תוכן התיבה."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "box",
+    "attrs": {
+     "title": "",
+     "fill": "#fff9db",
+     "stroke": "#f08c00",
+     "thickness": 1,
+     "radius": 4,
+     "inset": 0.8,
+     "width": "auto",
+     "align": "center",
+     "breakable": true
+    },
+    "content": [
+     {
+      "type": "mathBlock",
+      "attrs": {
+       "latex": "e^{i\\pi}+1=0"
+      }
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "ראו את "
+     },
+     {
+      "type": "reference",
+      "attrs": {
+       "target": "thm:pyt"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "reference",
+      "attrs": {
+       "target": "alg:max"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "reference",
+      "attrs": {
+       "target": "fig:img"
+      }
+     },
+     {
+      "type": "text",
+      "text": " ו־"
+     },
+     {
+      "type": "reference",
+      "attrs": {
+       "target": "sec:text"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", או את "
+     },
+     {
+      "type": "text",
+      "text": "האתר של Typst",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://typst.app"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ". לוגואים: "
+     },
+     {
+      "type": "logo",
+      "attrs": {
+       "name": "latex"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "logo",
+      "attrs": {
+       "name": "tex"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "logo",
+      "attrs": {
+       "name": "lyx"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "logo",
+      "attrs": {
+       "name": "typst"
+      }
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "logo",
+      "attrs": {
+       "name": "kern"
+      }
+     },
+     {
+      "type": "text",
+      "text": "."
+     }
+    ]
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 1,
+     "label": ""
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "גרפיקה"
+     }
+    ]
+   },
+   {
+    "type": "drawing",
+    "attrs": {
+     "scale": 100,
+     "align": "center",
+     "shapes": [
+      {
+       "kind": "rect",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         3,
+         1.5
+        ]
+       ],
+       "stroke": "#1c7ed6",
+       "fill": "#e7f5ff",
+       "thickness": 1,
+       "dashed": false,
+       "text": "קלט $x$"
+      },
+      {
+       "kind": "arrow",
+       "points": [
+        [
+         3,
+         0.75
+        ],
+        [
+         5,
+         0.75
+        ]
+       ],
+       "stroke": "#000000",
+       "fill": "",
+       "thickness": 1,
+       "dashed": false,
+       "text": ""
+      },
+      {
+       "kind": "circle",
+       "points": [
+        [
+         6,
+         0.75
+        ],
+        [
+         7,
+         0.75
+        ]
+       ],
+       "stroke": "#e03131",
+       "fill": "",
+       "thickness": 1.5,
+       "dashed": true,
+       "text": "$f(x)$"
+      }
+     ]
+    }
+   },
+   {
+    "type": "float",
+    "attrs": {
+     "kind": "image",
+     "placement": "none",
+     "columns": 2,
+     "label": "fig:img"
+    },
+    "content": [
+     {
+      "type": "image",
+      "attrs": {
+       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiM3MDQ4ZTgiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjQ1IiByPSIzMCIgZmlsbD0iI2ZmZDQzYiIvPjwvc3ZnPg==",
+       "width": 80,
+       "align": "center",
+       "alt": "a circle"
+      }
+     },
+     {
+      "type": "image",
+      "attrs": {
+       "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiM3MDQ4ZTgiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjQ1IiByPSIzMCIgZmlsbD0iI2ZmZDQzYiIvPjwvc3ZnPg==",
+       "width": 50,
+       "align": "center",
+       "alt": ""
+      }
+     },
+     {
+      "type": "caption",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "שתי תמונות זו לצד זו, עם "
+       },
+       {
+        "type": "mathInline",
+        "attrs": {
+         "latex": "x^2"
+        }
+       },
+       {
+        "type": "text",
+        "text": " בכיתוב"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "float",
+    "attrs": {
+     "kind": "table",
+     "placement": "auto",
+     "columns": 1,
+     "captionTop": true,
+     "label": "tab:t"
+    },
+    "content": [
+     {
+      "type": "table",
+      "attrs": {
+       "lines": "book",
+       "cellAlign": "center"
+      },
+      "content": [
+       {
+        "type": "tableRow",
+        "attrs": {},
+        "content": [
+         {
+          "type": "tableHeader",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "שם"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "tableHeader",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "ציון"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "tableHeader",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "הערה"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableRow",
+        "attrs": {},
+        "content": [
+         {
+          "type": "tableCell",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "א"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "tableCell",
+          "attrs": {
+           "rowspan": 2
+          },
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "95"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "tableCell",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "טוב"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableRow",
+        "attrs": {},
+        "content": [
+         {
+          "type": "tableCell",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "ב"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "tableCell",
+          "attrs": {},
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {},
+            "content": [
+             {
+              "type": "text",
+              "text": "מצוין"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "caption",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "טבלה צפה"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "quote",
+    "attrs": {
+     "attribution": "דונלד קנות׳"
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "אופטימיזציה מוקדמת היא שורש כל רע."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "אימוג׳י 😀 🎉 ✨ והערת שוליים"
+     },
+     {
+      "type": "footnote",
+      "attrs": {
+       "text": "עם מתמטיקה $x^2$."
+      }
+     },
+     {
+      "type": "text",
+      "text": ", וציטוט "
+     },
+     {
+      "type": "citation",
+      "attrs": {
+       "key": "knuth",
+       "supplement": "12"
+      }
+     },
+     {
+      "type": "text",
+      "text": "."
+     }
+    ]
+   },
+   {
+    "type": "divider",
+    "attrs": {}
+   },
+   {
+    "type": "verticalSpace",
+    "attrs": {
+     "amount": 1
+    }
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "א"
+     },
+     {
+      "type": "horizontalSpace",
+      "attrs": {
+       "stretch": true
+      }
+     },
+     {
+      "type": "text",
+      "text": "ב"
+     }
+    ]
+   },
+   {
+    "type": "rawTypst",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "#text(fill: gradient.linear(red, blue))[Raw Typst]"
+     }
+    ]
+   },
+   {
+    "type": "pageBreak",
+    "attrs": {}
+   },
+   {
+    "type": "bibliography",
+    "attrs": {}
+   }
+  ]
+ }
+}

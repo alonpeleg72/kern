@@ -1,0 +1,17 @@
+/* The Hebrew fonts of the typeset pages (assets/fonts). */
+@font-face { font-family: "David Libre"; font-weight: 400; font-style: normal; src: url("../../assets/fonts/DavidLibre-Regular.ttf"); }
+@font-face { font-family: "David Libre"; font-weight: 700; font-style: normal; src: url("../../assets/fonts/DavidLibre-Bold.ttf"); }
+@font-face { font-family: "David Libre"; font-weight: 400; font-style: italic; src: url("../../assets/fonts/DavidLibre-Italic.ttf"); }
+@font-face { font-family: "David Libre"; font-weight: 700; font-style: italic; src: url("../../assets/fonts/DavidLibre-BoldItalic.ttf"); }
+@font-face { font-family: "Frank Ruhl Libre"; font-weight: 400; font-style: normal; src: url("../../assets/fonts/FrankRuhlLibre-Regular.ttf"); }
+@font-face { font-family: "Frank Ruhl Libre"; font-weight: 700; font-style: normal; src: url("../../assets/fonts/FrankRuhlLibre-Bold.ttf"); }
+@font-face { font-family: "Frank Ruhl Libre"; font-weight: 400; font-style: italic; src: url("../../assets/fonts/FrankRuhlLibre-Italic.ttf"); }
+@font-face { font-family: "Frank Ruhl Libre"; font-weight: 700; font-style: italic; src: url("../../assets/fonts/FrankRuhlLibre-BoldItalic.ttf"); }
+@font-face { font-family: "Miriam Libre"; font-weight: 400; font-style: normal; src: url("../../assets/fonts/MiriamLibre-Regular.ttf"); }
+@font-face { font-family: "Miriam Libre"; font-weight: 700; font-style: normal; src: url("../../assets/fonts/MiriamLibre-Bold.ttf"); }
+@font-face { font-family: "Miriam Libre"; font-weight: 400; font-style: italic; src: url("../../assets/fonts/MiriamLibre-Italic.ttf"); }
+@font-face { font-family: "Miriam Libre"; font-weight: 700; font-style: italic; src: url("../../assets/fonts/MiriamLibre-BoldItalic.ttf"); }
+@font-face { font-family: "Heebo"; font-weight: 400; font-style: normal; src: url("../../assets/fonts/Heebo-Regular.ttf"); }
+@font-face { font-family: "Heebo"; font-weight: 700; font-style: normal; src: url("../../assets/fonts/Heebo-Bold.ttf"); }
+@font-face { font-family: "Heebo"; font-weight: 400; font-style: italic; src: url("../../assets/fonts/Heebo-Italic.ttf"); }
+@font-face { font-family: "Heebo"; font-weight: 700; font-style: italic; src: url("../../assets/fonts/Heebo-BoldItalic.ttf"); }
