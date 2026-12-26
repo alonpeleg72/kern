@@ -8,11 +8,12 @@ import { figures } from './figures.ts';
 import { layout } from './layout.ts';
 import { lists } from './lists.ts';
 import { math } from './math.ts';
+import { notes } from './notes.ts';
 import { references } from './references.ts';
 import { symbols } from './symbols.ts';
 import { tables } from './tables.ts';
 import { text } from './text.ts';
 
 export const features: Feature[] = [
-  text, lists, math, code, boxes, environments, references, figures, tables, drawing, symbols, layout,
+  text, lists, math, code, boxes, environments, references, figures, tables, drawing, symbols, layout, notes,
 ];

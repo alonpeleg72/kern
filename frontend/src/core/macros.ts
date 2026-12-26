@@ -21,7 +21,7 @@ export function readArgument(text: string, at: number): { value: string; end: nu
   return null;
 }
 
-function readOptional(text: string, at: number): { value: string; end: number } | null {
+export function readOptional(text: string, at: number): { value: string; end: number } | null {
   while (/\s/.test(text[at] ?? '')) at++;
   if (text[at] !== '[') return null;
   let depth = 0;

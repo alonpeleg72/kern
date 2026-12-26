@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { LatexPicture, LatexRequest } from '../../shared/app.ts';
-import { buildDocument, readError, readSize } from './document.ts';
+import { buildDocument, readError, readSize, reducedPreamble } from './document.ts';
 import { dviToSvg, readMetrics, type TexFont } from './dvi.ts';
 
 const PAGE = 65536;
@@ -39,7 +39,15 @@ export class LatexEngine {
 
   /** One at a time: the engine keeps its state in global variables. */
   render(request: LatexRequest): Promise<LatexPicture> {
-    const result = this.queue.then(() => this.run(request));
+    const result = this.queue.then(async () => {
+      if (!request.preamble.trim()) return this.run(request);
+      // Preambles are written for whole documents. What is not here may have nothing to do with this picture.
+      const { files } = this.load();
+      const missing: string[] = [];
+      const reduced = { ...request, preamble: reducedPreamble(request.preamble, request.body, (name) => files.has(`${name}.sty`) || !missing.push(name)) };
+      if (missing.length) return this.run(reduced).catch((error: Error) => { throw new Error(`${error.message}. File \`${missing[0]}.sty' not found.`); });
+      return this.run(request).catch((error: Error) => this.run(reduced).catch(() => { throw error; }));
+    });
     this.queue = result.catch(() => {});
     return result;
   }
@@ -102,14 +110,25 @@ export class LatexEngine {
     new Uint8Array(memory.buffer, 0, runtime.pages * PAGE).set(snapshot);
     runtime.setMemory(memory.buffer);
     runtime.setInput(' input.tex \n\\end\n');
+    // When TeX runs out of memory it neither finishes nor says so: it just asks for nothing more.
+    let gaveUp = (_: Error) => {};
+    const stalled = new Promise<never>((_, reject) => { gaveUp = reject; });
+    let watch: ReturnType<typeof setTimeout> | undefined;
+    // Counted in turns rather than by the clock: other work in this process, or a busy computer, must not look like that.
+    const expectMore = (turns = 20) => {
+      clearTimeout(watch);
+      watch = setTimeout(() => { if (turns) expectMore(turns - 1); else gaveUp(new Error('TeX capacity exceeded')); }, 50);
+    };
     runtime.setFileLoader(async (path: string) => {
+      expectMore();
       const file = files.get(path.replace(/^\/tex_files\//, ''));
       if (!file) throw new Error(`${path} not found`);
       return file;
     });
     try {
       const instance = await WebAssembly.instantiate(module, { library: runtime, env: { memory } });
-      await runtime.executeAsync(instance.exports);
+      expectMore();
+      await Promise.race([runtime.executeAsync(instance.exports), stalled]);
       const text = log.join('\n');
       const size = readSize(text);
       if (/^! /m.test(text) || !size) throw new Error(readError(text));
@@ -119,6 +138,7 @@ export class LatexEngine {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width + 2}pt" height="${height + depth + 2}pt" viewBox="${x - 1} ${baseline - height - 1} ${width + 2} ${height + depth + 2}">${content}</svg>`;
       return { type: 'svg', data: Buffer.from(svg).toString('base64'), width: width + 2, height: height + 1, depth: depth + 1 };
     } finally {
+      clearTimeout(watch);
       runtime.deleteEverything();
     }
   }

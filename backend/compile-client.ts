@@ -13,6 +13,11 @@ export class CompileClient {
 
   constructor(script: string, assets: string) { this.script = script; this.assets = assets; }
 
+  get busy() { return this.waiting.size; }
+
+  /** Until it is needed again. */
+  close() { this.stop('The typesetter was closed'); }
+
   run<T>(kind: Job['kind'], request: Job['request']): Promise<T> {
     const child = this.child ?? this.start();
     const id = ++this.lastId;
@@ -41,5 +46,28 @@ export class CompileClient {
     this.child = null; // the next job starts a new one
     child?.kill();
     for (const [id, finish] of [...this.waiting]) finish({ id, error: reason });
+  }
+}
+
+const IDLE = 20_000;
+
+/** Several processes for work that comes in many pieces. Those with nothing to do for a while are closed. */
+export class CompilePool {
+  private readonly clients: CompileClient[];
+  private idle: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(script: string, assets: string, size: number) { this.clients = Array.from({ length: size }, () => new CompileClient(script, assets)); }
+
+  async run<T>(kind: Job['kind'], request: Job['request']): Promise<T> {
+    clearTimeout(this.idle);
+    // The first that is free, so that no more are started than needed.
+    const client = this.clients.reduce((best, one) => (one.busy < best.busy ? one : best));
+    try { return await client.run<T>(kind, request); } finally {
+      if (this.clients.every(({ busy }) => !busy)) {
+        clearTimeout(this.idle);
+        this.idle = setTimeout(() => { for (const one of this.clients) one.close(); }, IDLE);
+        this.idle.unref();
+      }
+    }
   }
 }

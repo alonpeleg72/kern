@@ -80,7 +80,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .preview { border-inline-start: 1px solid var(--line); position: relative; display: flex; flex-direction: column; }
 .pages, .source { flex: 1; padding: 20px; }
 .page { position: relative; overflow: hidden; background: #fff; margin: 0 auto 16px; width: calc(min(100%, 820px) * var(--zoom, 1)); box-shadow: 0 1px 6px #0002; }
-.page img { position: absolute; left: 0; max-width: none; }
+.page img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .source { margin: 0; background: var(--bg); font: 12.5px/1.5 Consolas, monospace; white-space: pre-wrap; }
 .problems { position: sticky; bottom: 0; margin: 0; padding: 0; list-style: none; background: var(--bg); max-height: 30%; overflow: auto; }
 .problems li { padding: 5px 14px; border-top: 1px solid var(--line); border-inline-start: 4px solid #f08c00; }
@@ -88,19 +88,29 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .problems button { text-align: start; padding: 0; text-decoration: underline dotted; }
 
 /* The document */
-.tiptap { flex: 1; min-width: 0; outline: none; zoom: var(--zoom, 1); padding: 48px min(56px, 56px / var(--zoom, 1)); font: var(--size)/1.6 var(--font), serif; counter-reset: h1 env float algorithm footnote equation; }
+.tiptap { flex: 1; min-width: 0; outline: none; zoom: var(--zoom, 1); padding: 48px min(56px, 56px / var(--zoom, 1)); font: var(--size)/1.6 var(--font), serif; counter-reset: part h1 env float algorithm footnote equation; }
 .tiptap > * + * { margin-top: .7em; }
+/* In a long document only what is on screen is laid out. Not where something inside is numbered: it would start again from 1. */
+.long .tiptap > :not(.counted) { content-visibility: auto; contain-intrinsic-height: auto 2.4em; overflow-clip-margin: 1em; }
 .tiptap p { margin: 0; }
 .tiptap p + p { margin-top: .6em; }
-.tiptap h1, .tiptap h2, .tiptap h3, .tiptap h4 { line-height: 1.3; margin: 1em 0 .4em; }
+:is(.tiptap h1, .tiptap h2, .tiptap h3, .tiptap h4, .tiptap h5, .tiptap h6) { line-height: 1.3; margin: 1em 0 .4em; }
 .tiptap h1 { counter-increment: h1; counter-reset: h2; font-size: 1.5em; }
 .tiptap h2 { counter-increment: h2; counter-reset: h3; font-size: 1.28em; }
 .tiptap h3 { counter-increment: h3; counter-reset: h4; font-size: 1.12em; }
-.tiptap h4 { counter-increment: h4; font-size: 1em; }
+.tiptap h4 { counter-increment: h4; counter-reset: h5; font-size: 1em; }
+.tiptap h5 { counter-increment: h5; counter-reset: h6; font-size: 1em; }
+.tiptap h6 { counter-increment: h6; font-size: 1em; }
+.tiptap [data-number='"no"'] { counter-increment: none; }
+.tiptap h1[data-number='"part"'] { counter-increment: part; counter-reset: none; font-size: 1.8em; text-align: center; }
 .number-headings h1::before { content: counter(h1) "  "; }
 .number-headings h2::before { content: counter(h1) "." counter(h2) "  "; }
 .number-headings h3::before { content: counter(h1) "." counter(h2) "." counter(h3) "  "; }
 .number-headings h4::before { content: counter(h1) "." counter(h2) "." counter(h3) "." counter(h4) "  "; }
+.number-headings h5::before { content: counter(h1) "." counter(h2) "." counter(h3) "." counter(h4) "." counter(h5) "  "; }
+.number-headings h6::before { content: counter(h1) "." counter(h2) "." counter(h3) "." counter(h4) "." counter(h5) "." counter(h6) "  "; }
+.tiptap [data-number='"no"']::before { content: none; }
+.tiptap h1[data-number='"part"']::before { content: counter(part, upper-roman) "  "; }
 .tiptap a { color: #1a5fb4; }
 .tiptap code { direction: ltr; unicode-bidi: isolate; font-family: Consolas, monospace; font-size: .9em; }
 .tiptap :not(pre) > code { background: #f1f1f4; padding: 1px 4px; border-radius: 3px; }
@@ -152,6 +162,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .tiptap figcaption:has(> br:only-child)::before { content: "Caption…"; color: #aaa; float: inline-start; }
 .tiptap figure.caption-top figcaption { order: -1; }
 .tiptap img { display: block; height: auto; }
+.tiptap .math-drawn img { display: inline-block; }
 .tiptap table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 .tiptap td, .tiptap th { border: 1px solid #bbb; padding: 4px 8px; position: relative; vertical-align: middle; min-width: 40px; }
 .tiptap th { background: #f3f3f6; }
@@ -163,6 +174,10 @@ span.marker { padding: 0 5px; }
 .marker[data-type=divider] { border: 0; border-top: 1px solid #666; height: 1px; }
 .chip, .logo { display: inline-block; unicode-bidi: isolate; direction: ltr; white-space: nowrap; line-height: 1.4; }
 .chip { background: #e7f5ff; color: #1864ab; border-radius: 4px; padding: 0 5px; font-size: .9em; }
+.small-caps { font-variant: small-caps; }
+.note { background: #fff9c4; border-radius: 3px; padding: 0 4px; font: 11px system-ui, sans-serif; color: #7a6a00; cursor: help; }
+.note-block { background: #fffde7; border: 1px dashed #e0d58a; border-radius: 4px; padding: 4px 10px; margin: .6em 0; color: #6b6b5a; }
+.note-block::before { content: attr(data-heading); display: block; font: 11px system-ui, sans-serif; color: #a08c00; }
 .footnote { counter-increment: footnote; cursor: help; }
 .footnote::after { content: counter(footnote); vertical-align: super; font-size: .7em; color: #1864ab; background: #e7f5ff; border-radius: 3px; padding: 0 3px; }
 .logo { background: #e8f1ff; border-radius: 3px; padding: 0 3px; }
@@ -189,6 +204,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 
 .choices button { width: 100%; text-align: start; display: flex; justify-content: space-between; gap: 20px; }
 .choices small { color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(10, 26px); gap: 3px; justify-content: center; }
+.notices { max-height: 45vh; overflow: auto; padding-inline-start: 20px; display: grid; gap: 6px; }
 .grid button { width: 26px; height: 26px; border: 1px solid var(--line); padding: 0; }
 .grid button.on { background: var(--chosen); border-color: var(--accent); }
 .grid-caption { text-align: center; margin-bottom: 0; }

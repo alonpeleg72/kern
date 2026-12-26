@@ -29,6 +29,7 @@ const fallback = ENVIRONMENTS.theorem!;
 const FIELDS: Field[] = [
   { key: 'kind', label: 'Kind', type: 'select', default: 'theorem', options: Object.entries(ENVIRONMENTS).map(([key, { en, he }]) => [key, `${en} · ${he}`]) },
   { key: 'title', label: 'Name', type: 'text', default: '' },
+  { key: 'called', label: 'Called (empty: as its kind)', type: 'text', default: '' },
   { key: 'nameAs', label: 'Show name as', type: 'select', default: '', options: [['', 'As in Document'], ...NAME_STYLES] },
   { key: 'numbered', label: 'Numbered', type: 'toggle', default: true },
   { key: 'accent', label: 'Colour (empty: default)', type: 'color', default: '' },
@@ -69,13 +70,13 @@ export const environments: Feature = {
   extensions: [EnvironmentNode],
   nodes: {
     environment(node, ctx) {
-      const { kind, title, numbered, accent, plain } = node.attrs ?? {};
+      const { kind, title, called, numbered, accent, plain } = node.attrs ?? {};
       const env = ENVIRONMENTS[kind] ?? fallback;
       const style = nameStyle(node.attrs, ctx.settings);
       // An English theorem is a "Theorem" also in a Hebrew document, and the other way round.
       return ctx.directed(plainText(node), () => `#environment(${[
         str(ctx.settings.separateEnvCounters ? `env-${kind}` : 'env'),
-        `[${style === 'only' ? ctx.rich(title) : nameOf(kind in ENVIRONMENTS ? kind : 'theorem', ctx.lang)}]`,
+        `[${style === 'only' ? ctx.rich(title) : called ? ctx.rich(called) : nameOf(kind in ENVIRONMENTS ? kind : 'theorem', ctx.lang)}]`,
         args({
           title: style && style !== 'only' ? `[${ctx.rich(title)}]` : undefined,
           dash: style === 'dash' ? 'true' : undefined,

@@ -25,7 +25,7 @@ export function createToolbar(editor: Editor): HTMLElement {
     return element;
   };
 
-  const style = select('Paragraph style', [['0', 'Normal text'], ['1', 'Heading 1'], ['2', 'Heading 2'], ['3', 'Heading 3'], ['4', 'Heading 4']],
+  const style = select('Paragraph style', [['0', 'Normal text'], ['1', 'Heading 1'], ['2', 'Heading 2'], ['3', 'Heading 3'], ['4', 'Heading 4'], ['5', 'Heading 5'], ['6', 'Heading 6']],
     () => (editor.isActive('heading') ? String(editor.getAttributes('heading').level) : '0'),
     (value) => (value === '0' ? editor.chain().focus().setParagraph().run() : editor.chain().focus().setHeading({ level: +value as 1 }).run()));
   const font = select('Font', [['', 'Document font'], ...FONTS.map((name): [string, string] => [name, name])],

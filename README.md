@@ -28,17 +28,20 @@ npm run dist        # make the installer
 | --- | --- |
 | `backend/` | The desktop side: window and dialogs (`main.ts`), file I/O (`files.ts`, `typst-files.ts`), recovery files (`recovery.ts`), compilation (`compiler.ts`) and TeX (`latex/`), run in their own process |
 | `frontend/src/features/` | **One file per feature**: its editor node, how it is written in Typst, its options, its buttons |
-| `frontend/src/core/` | Generating Typst (`generate.ts`), math (`math.ts`, `latex.ts`, `mathjax.ts`), opening Typst (`import-typst.ts`), document settings, and the feature contract (`feature.ts`) |
+| `frontend/src/core/` | Generating Typst (`generate.ts`), math (`math.ts`, `latex.ts`, `latex-more.ts`, `chemistry.ts`), opening Typst (`import-typst.ts`), document settings, and the feature contract (`feature.ts`) |
 | `frontend/src/math/` | The formula editor: the formula as a tree, to and from LaTeX (`model.ts`), its drawing (`render.ts`), the cursor, typing and the mouse (`field.ts`) |
+| `frontend/src/lyx/` | Opening LyX documents: reading the file (`read.ts`), making Kern's of it (`import.ts`), the LaTeX inside (`tex.ts`). The files they use are collected by `backend/lyx-documents.ts` |
 | `frontend/src/core/prelude.typ` | How boxes, theorems, code and algorithms look, written in Typst |
 | `frontend/src/ui/` | Toolbar, menus, options bar, dialogs, preview |
 | `shared/app.ts` | The app's name, file extension, and `Desktop`: everything the two sides say to each other |
 | `assets/` | Shipped with the app: Hebrew fonts, Typst packages, the TeX engine, the tour |
-| `tools/` | Scripts that made `assets/fonts`, `assets/typst`, `assets/latex`, the editor's fonts and table of signs, and the icons from `build/logo.svg` |
+| `tools/` | Scripts that made `assets/fonts`, `assets/typst`, `assets/latex`, the editor's fonts and names of emoji, and the icons from `build/logo.svg` |
 
 - **Add a theorem kind:** one line in `ENVIRONMENTS`, in `features/environments.ts`.
 - **Add an option to a box, table, code block…:** one entry in that feature's `FIELDS`. The options bar, saving and
   copy/paste follow from it; then use it in the feature's Typst rule.
+- **Add a LaTeX math command:** if other LaTeX says the same, one line in `REWRITTEN`, in `core/latex-more.ts`; otherwise a case in
+  its `convert`. Add it to `tests/latex-commands.json` too.
 - **Add a feature:** write a file like `features/boxes.ts` and list it in `features/index.ts`. The menu, toolbar,
   shortcuts and options bar pick it up. A test fails if a node has no Typst rule or two shortcuts collide.
 - **Change how something looks in print:** `core/prelude.typ`.
@@ -63,6 +66,8 @@ npm run dist        # make the installer
 | 1.1 | Three ways to show the name of a theorem or proof | `environments.ts` |
 | 1.2 | Commands go around the selection; Ctrl+A selects zone by zone | `ui/math-keys.ts`, `ui/select-zone.ts` |
 | 1.3 | Zoom | `ui/zoom.ts` |
+| 2.0 | The math feel: Kern's own formula editor | `math/` |
+| | Opening LyX documents; notes that do not print; long documents stay quick | `lyx/`, `notes.ts`, `backend/pages.ts`, `backend/picture-cache.ts` |
 
 ## Naming a theorem or proof
 
@@ -141,16 +146,16 @@ press **Use my defaults** in them.
 LaTeX works in Kern whether or not Typst has a counterpart, without a connection. The best way is chosen for each
 formula:
 
-1. **Typst's own math**, whenever it means exactly the same.
-2. **MathJax** draws what Typst cannot write: `\boxed`, `\ce{2H2 + O2 -> 2H2O}`, `\cancelto`, proof trees… A test goes
-   over every command MathJax has.
-3. **TeX itself** does the rest. A real TeX engine is inside Kern.
+1. **Typst's own math**, for practically all of LaTeX's, AMS's and mathtools' commands, and also `\boxed`,
+   `\ce{2H2 + O2 -> 2H2O}`, `\cancelto`, commutative diagrams, proof trees… A test goes over a thousand of them.
+2. **TeX itself** does the rest. A real TeX engine is inside Kern.
 
 - **Insert > LaTeX** (Ctrl+Shift+T) takes any LaTeX: TikZ, `tikzcd`, plots, circuits, `\chemfig`, tables, a whole document.
 - **Document settings > LaTeX** holds your own `\newcommand`s and `\usepackage`s, for formulas and LaTeX blocks alike.
 - The engine inside has the common packages. If a document needs another one and MiKTeX or TeX Live is installed, Kern
   asks once whether it may use it. Without one, the missing package is named below the preview.
-- Pieces drawn by MathJax and TeX are vector pictures: sharp at any size, but their text cannot be selected in the PDF.
+- Pictures made by TeX are kept on your computer (at most 100 MB), so that a document opens quickly the next time.
+- Pieces drawn by TeX are vector pictures: sharp at any size, but their text cannot be selected in the PDF.
 
 ## Languages
 
@@ -163,6 +168,19 @@ theorem, table, box or algorithm in another alphabet has its own: an English the
 sentence or so; **Document** can fix the language instead.
 
 Fonts for Hebrew come with Kern. Arabic, Persian, Chinese, Japanese and Korean use those of the computer.
+
+## LyX documents
+
+**File > Open** opens `.lyx` files of LyX 1.5 to 2.5, compressed ones too, as a new document. The LyX file itself is never
+changed.
+
+- **Everything stays.** Text, formulas, theorems, tables, floats, code, footnotes, references, sources and boxes become
+  ordinary, editable ones. LaTeX in the document (TeX code) does too where Kern has the same, and TikZ is drawn. What has no
+  counterpart, such as LyX notes, comments, branches that are off and settings that only LaTeX knows, is kept in yellow notes, which do
+  not print. If anything looks different, a list says what.
+- **Pictures and included files** are taken in. From outside the document's folder only pictures, sources and LyX
+  documents are read, and never anything from the network. Nothing in the document is run, apart from its LaTeX pictures in TeX.
+- To see how your own documents do: `KERN_LYX="a.lyx;b.lyx" node tests/lyx.e2e.ts` opens copies of them in the built app.
 
 ## LyX shortcuts and macros
 
@@ -199,7 +217,8 @@ Settings > Privacy & Security.
 - **Typst packages:** each with its own licence next to it, and only its import paths changed.
 - **TeX engine, LaTeX packages and fonts** (`assets/latex`): LaTeX Project Public License and the licences of the packages;
   the engine is the one of node-tikzjax. The Computer Modern outlines are the BaKoMa fonts.
-- **MathJax** (Apache 2.0) and **opentype.js** (MIT), built into the app.
+- **opentype.js** (MIT), built into the app. The formula editor's table of signs (`frontend/src/math/symbols.json`) was made
+  from those of **MathJax** (Apache 2.0).
 
 ## how it was built
  Kern was thought of as a group project that was eventually disbanded by myself and a group of friends in Bar Ilan university, some settled on the typst app

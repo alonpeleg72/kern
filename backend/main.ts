@@ -3,13 +3,16 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, net, protocol, 
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  APP_NAME, FILE_EXT, type CompileRequest, type CompileResponse, type Defaults, type ExportFormat, type LatexPicture, type LatexRequest, type OpenedFile, type RecoveryFile, type SaveRequest, type SaveResult,
+  APP_NAME, FILE_EXT, type CompileRequest, type PagesResponse, type Defaults, type ExportFormat, type LatexPicture, type LatexRequest, type OpenedFile, type RecoveryFile, type SaveRequest, type SaveResult,
 } from '../shared/app.ts';
-import { CompileClient } from './compile-client.ts';
+import { CompileClient, CompilePool } from './compile-client.ts';
+import { PictureCache } from './picture-cache.ts';
 import { hasInstalledTex, mayNeedFullTex, renderInstalled } from './latex/installed.ts';
+import { collectLyxFiles, readLyxText } from './lyx-documents.ts';
 import { collectAssets, exportTypst } from './typst-files.ts';
 import { Recovery, isRecoveryFile } from './recovery.ts';
 import { RecentFiles, changedOutside, documentName, readDocument, writeSafely } from './files.ts';
@@ -19,7 +22,7 @@ const ASSETS = app.isPackaged ? join(process.resourcesPath, 'assets') : resolve(
 const DEV_URL = app.isPackaged ? undefined : process.env.KERN_DEV_URL;
 const PAGE = DEV_URL ?? 'app://kern/index.html';
 const FILTERS = [{ name: `${APP_NAME} document`, extensions: [FILE_EXT.slice(1)] }];
-const OPEN_FILTERS = [{ name: 'Documents', extensions: [FILE_EXT.slice(1), 'typ'] }, ...FILTERS, { name: 'Typst source', extensions: ['typ'] }];
+const OPEN_FILTERS = [{ name: 'Documents', extensions: [FILE_EXT.slice(1), 'lyx', 'typ'] }, ...FILTERS, { name: 'LyX document', extensions: ['lyx'] }, { name: 'Typst source', extensions: ['typ'] }];
 
 let window: BrowserWindow | null = null;
 let state: { name: string | null; dirty: boolean } = { name: null, dirty: false };
@@ -28,6 +31,10 @@ let pendingFile = fileArgument(process.argv);
 /** Files the user chose. The page cannot make us touch any other. */
 const allowed = new Set<string>();
 const compiler = new CompileClient(join(DIST, 'backend/compile-process.js'), ASSETS);
+/** TeX draws one picture at a time, and a document may have many. */
+const tex = new CompilePool(join(DIST, 'backend/compile-process.js'), ASSETS, Math.max(1, Math.min(4, Math.floor(availableParallelism() / 3))));
+const pictures = new PictureCache(join(app.getPath('userData'), 'pictures'), app.getVersion());
+void pictures.tidy().catch(() => {});
 const recent = new RecentFiles(join(app.getPath('userData'), 'recent.json'));
 const recovery = new Recovery(join(app.getPath('userData'), 'recovery.json'), () => join(app.getPath('documents'), `${APP_NAME} recovery`), (path) => shell.trashItem(path));
 /** Recovery files the page was told about. It cannot open or discard others. */
@@ -43,8 +50,13 @@ function fileArgument(argv: string[]): string | null {
 async function openPath(path: string): Promise<OpenedFile> {
   try {
     if (isRecoveryFile(path)) return await openRecovery(path);
+    // A LyX or Typst file is turned into a new document; the original is left alone.
+    if (/\.lyx$/i.test(path)) {
+      const content = await readLyxText(path);
+      const toSvg = (pdf: string) => compiler.run<Uint8Array>('svg', { source: '#set page(width: auto, height: auto, margin: 0pt)\n#image("picture.pdf")', assets: { 'picture.pdf': pdf } });
+      return { content, path: null, modified: null, name: documentName(path).replace(/\.lyx$/i, ''), assets: await collectLyxFiles(path, content, toSvg) };
+    }
     const file = await readDocument(path);
-    // A Typst file is turned into a new document; the original is left alone.
     if (/\.typ$/i.test(path)) return { ...file, path: null, modified: null, name: file.name.replace(/\.typ$/i, ''), assets: await collectAssets(path, file.content) };
     allowed.add(path);
     await recent.add(path);
@@ -113,9 +125,11 @@ function mayUseInstalledTex(): Promise<boolean> {
   return useInstalledTex;
 }
 
-async function latex(request: LatexRequest): Promise<LatexPicture> {
+const latex = (request: LatexRequest): Promise<LatexPicture> => pictures.get(request, () => drawLatex(request));
+
+async function drawLatex(request: LatexRequest): Promise<LatexPicture> {
   try {
-    return await compiler.run<LatexPicture>('latex', request);
+    return await tex.run<LatexPicture>('latex', request);
   } catch (error) {
     const { message } = error as Error;
     if (!mayNeedFullTex(message)) throw error;
@@ -146,7 +160,7 @@ function handle<A extends unknown[], R>(channel: string, run: (...args: A) => R 
   });
 }
 
-handle('compile', (request: CompileRequest) => compiler.run<CompileResponse>('compile', request));
+handle('compile', (request: CompileRequest) => compiler.run<PagesResponse>('compile', request));
 handle('latex', latex);
 handle('export', exportAs);
 handle('save', save);

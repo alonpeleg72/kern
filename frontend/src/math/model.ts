@@ -68,6 +68,7 @@ const EXTRA: Record<string, [string, Kind]> = {
   uparrow: ['↑', 'rel'], downarrow: ['↓', 'rel'], updownarrow: ['↕', 'rel'], Uparrow: ['⇑', 'rel'], Downarrow: ['⇓', 'rel'], Updownarrow: ['⇕', 'rel'],
   implies: ['⟹', 'rel'], impliedby: ['⟸', 'rel'], iff: ['⟺', 'rel'], coloneqq: ['≔', 'rel'], coloneq: ['≔', 'rel'], eqqcolon: ['≕', 'rel'], eqcolon: ['≕', 'rel'], eq: ['=', 'rel'],
   lparen: ['(', 'open'], rparen: [')', 'close'], lmoustache: ['⎰', 'open'], rmoustache: ['⎱', 'close'], Coloneqq: ['⩴', 'rel'], Coloneq: ['⩴', 'rel'], dblcolon: ['∷', 'rel'],
+  smiley: ['☺', 'ord'], frownie: ['☹', 'ord'], blacksmiley: ['☻', 'ord'], lightning: ['↯', 'ord'], davidsstar: ['✡', 'ord'],
   R: ['ℝ', 'ord'], N: ['ℕ', 'ord'], Z: ['ℤ', 'ord'], Q: ['ℚ', 'ord'], C: ['ℂ', 'ord'], backslash: ['\\', 'ord'], oiint: ['∯', 'op'], oiiint: ['∰', 'op'], models: ['⊨', 'rel'],
   differentialD: ['d', 'ord'], capitalDifferentialD: ['D', 'ord'], exponentialE: ['e', 'ord'], imaginaryI: ['i', 'ord'], imaginaryJ: ['j', 'ord'],
 };
@@ -75,7 +76,7 @@ export const SYMBOLS = new Map(Object.entries({ ...table as unknown as Record<st
 /** Printed upright although they are single letters. */
 export const UPRIGHT = new Set(['\\differentialD', '\\capitalDifferentialD', '\\exponentialE', '\\imaginaryI', '\\imaginaryJ']);
 
-const FUNCTIONS = new Map([
+export const FUNCTIONS = new Map([
   ...'sin cos tan cot sec csc sinh cosh tanh coth arcsin arccos arctan arg deg dim exp hom ker lg ln log'.split(' ').map((name) => [name, name] as const),
   ...'det gcd inf lim max min sup Pr'.split(' ').map((name) => [name, name] as const), ['limsup', 'lim sup'], ['liminf', 'lim inf'], ['injlim', 'inj lim'], ['projlim', 'proj lim'],
 ]);
@@ -227,6 +228,10 @@ class Reader {
       } else if (token === '\\limits' || token === '\\nolimits') {
         this.at += token.length;
         if (atoms.length) atoms.at(-1)!.limits = token === '\\limits'; else atoms.push(this.raw(token));
+      } else if (token === '\\choose' || token === '\\over') {
+        // TeX's own way, which LyX writes: what is before goes over what is after.
+        this.at += token.length;
+        return [new Atom('command', token === '\\over' ? '\\frac' : '\\binom', [new Cell(atoms), new Cell(this.row(stop))])];
       } else atoms.push(...this.one());
     }
   }
@@ -373,6 +378,7 @@ class Reader {
       if (Object.hasOwn(CLASSES, name)) atom.kind = CLASSES[name]!;
       return [atom];
     }
+    if (name === 'slash') return [sign('/')];
     if (SYMBOLS.has(name)) return [sign(token)];
     const start = this.at;
     while (/^\s*[{[]/.test(this.text.slice(this.at))) { if (this.brackets() === null) { if (/^\s*\{/.test(this.text.slice(this.at))) this.braces(); else break; } }

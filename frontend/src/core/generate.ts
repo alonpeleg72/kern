@@ -22,6 +22,8 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 
 const CODE = new Set(['codeBlock', 'rawTypst', 'latex']);
+/** Does not print, so nothing in it counts. */
+const UNPRINTED = new Set(['noteBlock']);
 
 /** The language most of the document is in. */
 export function documentLanguage(doc: DocNode, settings: Pick<Settings, 'lang' | 'title'>): string {
@@ -61,8 +63,13 @@ export function generate(doc: DocNode, given: Settings, features: readonly Featu
     macros: parseMacros(settings.latexPreamble),
     dir: languageDirection(settings.lang),
     lang: settings.lang,
-    inline: (nodes = []) => joinInline(nodes.map(renderNode)),
-    blocks: (nodes = []) => nodes.map(renderNode).join('\n\n'),
+    inline: (nodes = []) => joinInline(nodes.map(renderNode).filter(Boolean)),
+    nested: false,
+    blocks(nodes = []) {
+      const before = ctx.nested;
+      ctx.nested = true;
+      try { return nodes.map(renderNode).join('\n\n'); } finally { ctx.nested = before; }
+    },
     withDir<T>(dir: Direction, run: () => T) {
       const before = ctx.dir;
       ctx.dir = dir;
@@ -128,6 +135,11 @@ export function generate(doc: DocNode, given: Settings, features: readonly Featu
   return { source, assets, warnings: [...warnings], blockLines };
 }
 
+/** The contents of a footnote with more than text and formulas, until its text is changed. */
+export function richFootnote({ attrs }: DocNode): DocNode[] | null {
+  return attrs?.rich && attrs.rich.of === attrs.text ? attrs.rich.nodes : null;
+}
+
 export function bibKeys(bibtex: string): string[] {
   return [...bibtex.matchAll(/@(?!comment|string|preamble)\w+\s*\{\s*([^\s,{}]+)\s*,/gi)].map((match) => match[1]!);
 }
@@ -160,8 +172,10 @@ function setup(s: DocumentSettings, ctx: Context): string {
 }
 
 function walk(node: DocNode, visit: (node: DocNode) => void) {
+  if (UNPRINTED.has(node.type)) return;
   visit(node);
   node.content?.forEach((child) => walk(child, visit));
+  if (node.type === 'footnote') richFootnote(node)?.forEach((child) => walk(child, visit));
 }
 
 function survey(doc: DocNode) {

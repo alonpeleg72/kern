@@ -154,7 +154,9 @@ export const code: Feature = {
     },
     algorithm(node, ctx) {
       const { title, numbered, numbers } = node.attrs ?? {};
-      return ctx.directed(plainText(node).replace(/\$[^$]*\$/g, ''), () => `#algorithm(${args({
+      const words = plainText(node).replace(/\$[^$]*\$/g, '');
+      // Names of variables say nothing about the language.
+      return ctx.directed(/[^\u0000-\u007f]/.test(words) ? words : words.replace(/[A-Za-z]+/g, 'x'), () => `#algorithm(${args({
         name: `[${nameOf('algorithm', ctx.lang)}]`,
         title: title ? `[${ctx.rich(title)}]` : undefined,
         numbered: numbered === false ? 'false' : undefined,

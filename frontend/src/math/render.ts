@@ -124,6 +124,33 @@ const fence = (delimiter: string, form: 'prefix' | 'postfix', more: Attributes =
   return text ? operator(text, { form, stretchy: true, symmetric: true, fence: true, ...more }) : m('mspace', { width: '.1em' });
 };
 
+/** Brackets in the font: how high each size is, and how wide for each kind, in thousandths of an em. The last is the widest. */
+const HEIGHTS = [1001, 1101, 1201, 1451, 1801, 2101, 2401, 3001];
+const WIDTHS: Record<string, number[]> = {};
+for (const [signs, widths] of [
+  ['()', [389, 422, 458, 523, 597, 663, 736, 875]], ['[]', [278, 340, 417, 444, 472, 499, 528, 667]], ['{}', [500, 540, 583, 624, 667, 707, 750, 902]],
+  ['⟨⟩', [389, 428, 472, 537, 611, 677, 750, 908]], ['⌊⌋⌈⌉', [444, 458, 472, 499, 528, 555, 583, 667]],
+] as const) for (const sign of signs) WIDTHS[sign] = [...widths];
+
+/**
+ * The browser keeps room for the widest size of a bracket around every one. Measures the brackets in `math`, which must
+ * be on screen, and returns what takes that room away. In two steps, so that many formulas can be measured before any changes.
+ */
+export function fitBrackets(math: Element): () => void {
+  const fits: [Element, string][] = [];
+  for (const sign of math.querySelectorAll('mo[stretchy=true]')) {
+    const widths = WIDTHS[sign.textContent!];
+    if (!widths) continue;
+    const { width, height } = sign.getBoundingClientRect();
+    const widest = widths.at(-1)!;
+    if (!width) continue;
+    const tall = height / width * widest; // whatever the zoom and the size of the letters
+    const own = widths[HEIGHTS.reduce((best, one, i) => (Math.abs(one - tall) < Math.abs(HEIGHTS[best]! - tall) ? i : best), 0)]!;
+    if (own < widest) fits.push([sign, `margin-inline: ${(own - widest) / 2000}em`]);
+  }
+  return () => { for (const [sign, style] of fits) sign.setAttribute('style', style); };
+}
+
 function drawAtom(atom: Atom, around: Around): Piece {
   const { type, latex, cells, text } = atom;
   const name = latex.slice(1);

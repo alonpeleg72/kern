@@ -3,7 +3,10 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { fieldAttributes, type Feature, type Field } from '../core/feature.ts';
 import { args, num, plainText, str } from '../core/typst.ts';
 
-const SPACE_FIELDS: Field[] = [{ key: 'amount', label: 'Height (em)', type: 'number', default: 2, min: -10, max: 60, step: 0.5 }];
+const SPACE_FIELDS: Field[] = [
+  { key: 'amount', label: 'Height (em)', type: 'number', default: 2, min: -10, max: 60, step: 0.5 },
+  { key: 'stretch', label: 'Fill the page', type: 'toggle', default: false },
+];
 const HSPACE_FIELDS: Field[] = [
   { key: 'amount', label: 'Width (em)', type: 'number', default: 2, min: -10, max: 60, step: 0.5 },
   { key: 'stretch', label: 'Fill the line', type: 'toggle', default: false },
@@ -50,16 +53,17 @@ export const layout: Feature = {
     Quote, RawTypst, Latex,
     marker('pageBreak', [], () => 'Page break'),
     marker('divider', [], () => ''),
-    marker('verticalSpace', SPACE_FIELDS, ({ amount }) => `↕ ${amount} em`),
+    marker('verticalSpace', SPACE_FIELDS, ({ amount, stretch }) => (stretch ? '↕' : `↕ ${amount} em`)),
     marker('horizontalSpace', HSPACE_FIELDS, ({ amount, stretch }) => (stretch ? '↔' : `↔ ${amount} em`), true),
   ],
   nodes: {
     quote: (node, ctx) => ctx.directed(plainText(node), () => `#quote(${args({
       block: 'true', attribution: node.attrs?.attribution ? `[${ctx.rich(node.attrs.attribution)}]` : undefined,
     })})[\n${ctx.blocks(node.content)}\n]`),
-    pageBreak: () => '#pagebreak(weak: true)',
+    // Within something, Typst has no page breaks, but a break to the next column does the same.
+    pageBreak: (_, ctx) => (ctx.nested ? '#colbreak(weak: true)' : '#pagebreak(weak: true)'),
     divider: () => '#line(length: 100%, stroke: 0.5pt)',
-    verticalSpace: (node) => `#v(${num(node.attrs?.amount, 2)}em)`,
+    verticalSpace: (node) => (node.attrs?.stretch ? '#v(1fr)' : `#v(${num(node.attrs?.amount, 2)}em)`),
     horizontalSpace: (node) => (node.attrs?.stretch ? '#h(1fr)' : `#h(${num(node.attrs?.amount, 2)}em)`),
     latex(node, ctx) {
       const code = plainText(node);

@@ -1109,6 +1109,46 @@
     ]
    },
    {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "הערה שלא מודפסת"
+     },
+     {
+      "type": "note",
+      "attrs": {
+       "kind": "note",
+       "text": "לבדוק את המקור"
+      }
+     },
+     {
+      "type": "text",
+      "text": "."
+     }
+    ]
+   },
+   {
+    "type": "noteBlock",
+    "attrs": {
+     "kind": "comment",
+     "title": "לעצמי"
+    },
+    "content": [
+     {
+      "type": "paragraph",
+      "attrs": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "כל מה שכאן נשאר במסמך, ולא מודפס."
+       }
+      ]
+     }
+    ]
+   },
+   {
     "type": "divider",
     "attrs": {}
    },

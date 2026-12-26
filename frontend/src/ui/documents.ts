@@ -5,18 +5,20 @@ import { APP_NAME, FORMAT_VERSION, type ExportFormat, type OpenedFile } from '..
 import type { Action } from '../core/feature.ts';
 import type { Generated } from '../core/generate.ts';
 import { importTypst } from '../core/import-typst.ts';
+import { importLyx } from '../lyx/import.ts';
+import { isLyx } from '../lyx/read.ts';
 import { withPictures } from '../core/pictures.ts';
 import { newSettings, settingsFromFile, settingsToSave } from '../core/defaults.ts';
 import { state, updateSettings } from '../core/state.ts';
 import { desktop } from './desktop.ts';
-import { chooseFrom, confirmDialog, toast, toastLater } from './dialog.ts';
+import { chooseFrom, confirmDialog, showNotices, toast, toastLater } from './dialog.ts';
 
 /** A recovery file is written this long after the last change, and at least every MAX_WAIT while typing goes on. */
 const AUTOSAVE_DELAY = 2_000;
 const MAX_WAIT = 10_000;
 const time = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
-export function createDocuments(editor: Editor, produce: () => Generated, onChange: () => void) {
+export function createDocuments(editor: Editor, produce: () => Generated, onChange: () => void, onOpen: () => void) {
   const content = () => JSON.stringify({ app: APP_NAME, version: FORMAT_VERSION, settings: settingsToSave(state.settings), content: editor.getJSON() }, null, 1);
   const suggestedName = () => state.name ?? (state.settings.title || 'Untitled');
 
@@ -73,12 +75,13 @@ export function createDocuments(editor: Editor, produce: () => Generated, onChan
 
   /** Replaces the open document. Throws, changing nothing, if the file is not a document. */
   function show({ content: text, assets, recoveries: _, recoveredFrom, ...file }: Omit<OpenedFile, 'name'> & { name: string | null }) {
-    const imported = assets ? importTypst(text, assets) : null;
+    const imported = assets ? (isLyx(text) ? importLyx : importTypst)(text, assets) : null;
     const parsed = imported ?? parse(text);
     if (parsed?.content?.type !== 'doc') throw new Error(`This is not a ${APP_NAME} document`);
     if (parsed.version > FORMAT_VERSION) throw new Error(`This document was made with a newer ${APP_NAME}`);
     const doc = editor.schema.nodeFromJSON(parsed.content);
     doc.check();
+    onOpen();
     // A fresh state, so that undo cannot bring back the previous document.
     editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }));
     updateSettings(settingsFromFile(parsed.settings));
@@ -86,7 +89,8 @@ export function createDocuments(editor: Editor, produce: () => Generated, onChan
     void finishRecovery('discarded', recoveredFrom);
     setFile(file, !!recoveredFrom);
     if (recoveredFrom) toast('Unsaved work restored. Save to keep it.', 'info', 6000);
-    if (imported) toast(imported.raw ? 'Opened as a new document. What has no counterpart here is in Typst blocks.' : 'Opened as a new document.');
+    if (imported?.notices) void showNotices(state.name ?? '', imported.notices);
+    else if (imported) toast(imported.raw ? 'Opened as a new document. What has no counterpart here is in Typst blocks.' : 'Opened as a new document.');
   }
 
   /** If there is unsaved work for a document being opened, asks which of the two to open. */

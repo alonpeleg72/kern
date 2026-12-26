@@ -44,7 +44,7 @@ export function joinInline(pieces: string[]): string {
   let out = '';
   pieces.forEach((piece, i) => {
     const before = pieces[i - 1] ?? '';
-    const continues = /^[([.;]/.test(piece) || (/[\w-]$/.test(before) && /^[\p{L}\p{N}_-]/u.test(piece));
+    const continues = /^[([.;]/.test(piece) || (/[\w-]$/.test(before) && /^[\p{ID_Continue}-]/u.test(piece));
     out += (before.startsWith('#') && continues ? ';' : '') + piece;
   });
   return out;

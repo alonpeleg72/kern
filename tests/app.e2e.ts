@@ -307,6 +307,7 @@ await run(async () => {
       const { x, y, width } = (await cell.boundingBox())!;
       await page.mouse.move(x + width - 30, y + 10);
       await page.mouse.move(x + width - 2, y + 10);
+      await page.locator('.tiptap.resize-cursor').waitFor(); // the edge is ready to be dragged
       await page.mouse.down();
       await page.mouse.move(x + width - 32, y + 10, { steps: 3 });
       await page.mouse.up();

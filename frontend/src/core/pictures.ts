@@ -17,12 +17,13 @@ export function latexPicture(request: LatexRequest): Picture | null {
   return picture;
 }
 
-/** Runs `produce` until it has every picture it asks for. */
-export async function withPictures<T>(produce: () => T, render: (request: LatexRequest) => Promise<LatexPicture>): Promise<T> {
-  for (;;) {
+/** Runs `produce` until it has every picture it asks for. `early` gets the first result, if pictures are still missing in it. */
+export async function withPictures<T>(produce: () => T, render: (request: LatexRequest) => Promise<LatexPicture>, early?: (result: T) => void): Promise<T> {
+  for (let first = true; ; first = false) {
     missing = new Map();
     const result = produce();
     if (!missing.size) return result;
+    if (first) early?.(result);
     await Promise.all([...missing].map(async ([key, request]) => {
       made.set(key, await render(request).catch((error: Error) => ({ error: error.message })));
     }));

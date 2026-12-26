@@ -1,8 +1,8 @@
 // Links, cross-references, footnotes, citations, bibliography and table of contents.
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import Link from '@tiptap/extension-link';
-import { fieldAttributes, type Feature, type Field } from '../core/feature.ts';
-import { bibKeys } from '../core/generate.ts';
+import { fieldAttributes, jsonAttribute, type Feature, type Field } from '../core/feature.ts';
+import { bibKeys, richFootnote } from '../core/generate.ts';
 import { state, updateSettings } from '../core/state.ts';
 import { languageDirection, languageOf, nameOf } from '../core/languages.ts';
 import { cleanLabel, plainText, str } from '../core/typst.ts';
@@ -14,16 +14,19 @@ const CITATION_FIELDS: Field[] = [
   { key: 'key', label: 'Source key', type: 'text', default: '' },
   { key: 'supplement', label: 'Page or section', type: 'text', default: '' },
 ];
-const REFERENCE_FIELDS: Field[] = [{ key: 'target', label: 'Points to label', type: 'text', default: '' }];
+const REFERENCE_FIELDS: Field[] = [
+  { key: 'target', label: 'Points to label', type: 'text', default: '' },
+  { key: 'show', label: 'Shows', type: 'select', default: '', options: [['', 'Kind and number'], ['number', 'Number'], ['page', 'Page'], ['name', 'Name']] },
+];
 const STYLES = [['ieee', 'IEEE'], ['apa', 'APA'], ['chicago-author-date', 'Chicago (author-date)'], ['modern-language-association', 'MLA'], ['harvard-cite-them-right', 'Harvard'], ['association-for-computing-machinery', 'ACM'], ['springer-mathphys', 'Springer Math & Physics']] as const;
 const BIBLIOGRAPHY_FIELDS: Field[] = [
   { key: 'bibliography', label: 'Sources, in BibTeX', type: 'textarea', default: '' },
   { key: 'bibliographyStyle', label: 'Style', type: 'select', default: 'ieee', options: STYLES },
 ];
 
-const inlineMarker = (name: string, className: string, fields: Field[], text: (attrs: Record<string, any>) => string) => Node.create({
+const inlineMarker = (name: string, className: string, fields: Field[], text: (attrs: Record<string, any>) => string, more = {}) => Node.create({
   name, group: 'inline', inline: true, atom: true, selectable: true,
-  addAttributes: () => fieldAttributes(fields),
+  addAttributes: () => ({ ...fieldAttributes(fields), ...more }),
   parseHTML: () => [{ tag: `span[data-type="${name}"]` }],
   renderHTML: ({ node, HTMLAttributes }) =>
     ['span', mergeAttributes(HTMLAttributes, { 'data-type': name, class: className, title: text(node.attrs) }), name === 'footnote' ? '' : text(node.attrs)],
@@ -95,7 +98,7 @@ export const references: Feature = {
   name: 'references',
   extensions: [
     Link.configure({ openOnClick: false }),
-    inlineMarker('footnote', 'footnote', FOOTNOTE_FIELDS, ({ text }) => text),
+    inlineMarker('footnote', 'footnote', FOOTNOTE_FIELDS, ({ text }) => text, { rich: jsonAttribute('rich', null), label: jsonAttribute('label', '') }),
     inlineMarker('reference', 'chip', REFERENCE_FIELDS, ({ target }) => `→ ${target || '?'}`),
     inlineMarker('citation', 'chip', CITATION_FIELDS, ({ key, supplement }) => `[${key || '?'}${supplement ? `, ${supplement}` : ''}]`),
     blockMarker('bibliography', 'Bibliography'),
@@ -107,7 +110,7 @@ export const references: Feature = {
   nodes: {
     // Footnotes are set at the foot of the page, in the document's direction rather than the paragraph's.
     footnote: (node, ctx) => `#footnote[${ctx.withDir(languageDirection(ctx.settings.lang),
-      () => ctx.directed(node.attrs?.text ?? '', () => ctx.rich(node.attrs?.text ?? '')))}]`,
+      () => ctx.directed(node.attrs?.text ?? '', () => { const rich = richFootnote(node); return rich ? ctx.inline(rich) : ctx.rich(node.attrs?.text ?? ''); }))}]${ctx.label(node)}`,
     reference(node, ctx) {
       const label = cleanLabel(node.attrs?.target);
       const target = ctx.target(label);
@@ -115,15 +118,19 @@ export const references: Feature = {
         ctx.warn(`Nothing is labelled "${label}"`);
         return '#text(fill: red)[??]';
       }
+      const show = node.attrs?.show;
+      if (show === 'page') return `#link(<${label}>)[#context counter(page).at(<${label}>).first()]`;
+      if (target.type === 'footnote') return `#link(<${label}>)[#context counter(footnote).at(<${label}>).first()]`;
+      if (show === 'name' && target.type !== 'mathBlock') return `#link(<${label}>)[${ctx.rich(target.attrs?.title || plainText(target.type === 'float' ? target.content?.find(({ type }) => type === 'caption') ?? target : target))}]`;
       // Without a number to show, link to the target by name.
-      if (target.type === 'heading' && !ctx.settings.headingNumbering) return `#link(<${label}>)[${ctx.rich(plainText(target))}]`;
+      if (target.type === 'heading' && (!ctx.settings.headingNumbering || /^(no|part)$/.test(target.attrs?.number))) return `#link(<${label}>)[${ctx.rich(plainText(target))}]`;
       const env = target.type === 'environment' ? ENVIRONMENTS[target.attrs?.kind] : undefined;
       const unnumbered = target.attrs?.numbered === false || env?.numbered === false || (env && nameStyle(target.attrs, ctx.settings) === 'only');
       if ((env || target.type === 'algorithm') && unnumbered) {
-        const name = target.attrs?.title || nameOf(env ? target.attrs?.kind : 'algorithm', languageOf(plainText(target).replace(/\$[^$]*\$/g, ''), ctx.settings.lang));
+        const name = target.attrs?.title || target.attrs?.called || nameOf(env ? target.attrs?.kind : 'algorithm', languageOf(plainText(target).replace(/\$[^$]*\$/g, ''), ctx.settings.lang));
         return `#link(<${label}>)[${ctx.rich(name)}]`;
       }
-      return `#ref(<${label}>)`;
+      return `#ref(<${label}>${show === 'number' ? ', supplement: []' : ''})`;
     },
     citation(node, ctx) {
       const { key = '', supplement } = node.attrs ?? {};

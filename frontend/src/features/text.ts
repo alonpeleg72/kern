@@ -1,14 +1,15 @@
 // Paragraphs, headings, character styles, colours, direction, alignment, indentation.
-import { Extension } from '@tiptap/core';
+import { Extension, Mark } from '@tiptap/core';
 import Highlight from '@tiptap/extension-highlight';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import StarterKit from '@tiptap/starter-kit';
 import type { Editor } from '@tiptap/core';
+import type { Node as ProseNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { jsonAttribute, type Context, type DocNode, type Feature } from '../core/feature.ts';
+import { jsonAttribute, type Context, type DocNode, type Feature, type Field } from '../core/feature.ts';
 import { documentLanguage } from '../core/generate.ts';
 import { languageOf, nameOf } from '../core/languages.ts';
 import { state } from '../core/state.ts';
@@ -45,12 +46,28 @@ const BlockStyle = Extension.create({
   addProseMirrorPlugins() {
     // Automatic direction, by the same rule the Typst output uses. Text without letters
     // follows its surroundings, which dir="auto" cannot do.
+    const directions = new WeakMap<ProseNode, ReturnType<typeof detectDirection>>();
+    const directionOf = (node: ProseNode) => {
+      if (!directions.has(node)) directions.set(node, detectDirection(node.type.name === 'algorithm' ? node.textContent.replace(/\$[^$]*\$/g, '') : node.textContent));
+      return directions.get(node)!;
+    };
+    // Blocks holding something style.css numbers: see .counted there.
+    const holding = new WeakMap<ProseNode, boolean>();
+    const holdsNumbered = (block: ProseNode) => {
+      if (!holding.has(block)) {
+        let holds = false;
+        block.descendants(({ type }) => { holds ||= /^(heading|mathBlock|environment|footnote)$/.test(type.name); return !holds; });
+        holding.set(block, holds);
+      }
+      return holding.get(block)!;
+    };
     return [new Plugin({ props: { decorations: ({ doc }) => {
       const found: Decoration[] = [];
+      doc.forEach((block, pos) => { if (holdsNumbered(block)) found.push(Decoration.node(pos, pos + block.nodeSize, { class: 'counted' })); });
       doc.descendants((node, pos) => {
         if (!/^(paragraph|heading|caption|bulletList|orderedList|environment|box|quote|float|table|algorithm)$/.test(node.type.name)) return;
-        const dir = node.attrs.dir ? null : detectDirection(node.type.name === 'algorithm' ? node.textContent.replace(/\$[^$]*\$/g, '') : node.textContent);
-        const name = node.type.name === 'environment' ? shownName(node.attrs, nameOf(node.attrs.kind, languageOf(node.textContent, languageNow(doc))), state.settings) : null;
+        const dir = node.attrs.dir ? null : directionOf(node);
+        const name = node.type.name === 'environment' ? shownName(node.attrs, node.attrs.called || nameOf(node.attrs.kind, languageOf(node.textContent, languageNow(doc))), state.settings) : null;
         if (dir || name) found.push(Decoration.node(pos, pos + node.nodeSize, { ...(dir ? { dir } : {}), ...name }));
       });
       return DecorationSet.create(doc, found);
@@ -109,6 +126,15 @@ function styledBlock(node: DocNode, ctx: Context, write: () => string): string {
   return options && body.trim() ? `#para(${options})[\n${body}\n]` : body;
 }
 
+const NUMBER_FIELD: Field = { key: 'number', label: 'Number', type: 'select', default: 'auto', options: [['auto', 'As in Document'], ['no', 'None'], ['part', 'Part I, II…']] };
+const PART: Record<string, string> = { he: 'חלק', ar: 'الجزء', de: 'Teil', fr: 'Partie', es: 'Parte', it: 'Parte', pt: 'Parte', nl: 'Deel', pl: 'Część', cs: 'Část', sk: 'Časť', ru: 'Часть', uk: 'Частина', bg: 'Част', sv: 'Del', da: 'Del', nb: 'Del', fi: 'Osa', hu: 'rész', ro: 'Partea', tr: 'Kısım', el: 'Μέρος', ja: '部', zh: '部分', ko: '부' };
+/** How many parts have been written so far. */
+const parts = new WeakMap<Context, number>();
+const roman = (n: number): string => {
+  for (const [value, sign] of [[50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']] as const) if (n >= value) return sign + roman(n - value);
+  return '';
+};
+
 const align = (value: string | null, label: string, icon: string, shortcut: string) => ({
   label, icon, shortcut,
   run: (editor: Editor) => setBlock(editor, { align: value }),
@@ -128,14 +154,23 @@ export const text: Feature = {
   name: 'text',
   extensions: [
     // Features that need more than the stock version bring their own.
-    StarterKit.configure({ codeBlock: false, blockquote: false, orderedList: false, link: false, horizontalRule: false, heading: { levels: [1, 2, 3, 4] } }),
+    StarterKit.configure({ codeBlock: false, blockquote: false, orderedList: false, link: false, horizontalRule: false, heading: { levels: [1, 2, 3, 4, 5, 6] } }),
     TextStyle, Color, FontFamily, FontSize,
     Highlight.configure({ multicolor: true }), Subscript, Superscript, BlockStyle,
+    Mark.create({ name: 'smallCaps', parseHTML: () => [{ tag: 'span.small-caps' }], renderHTML: () => ['span', { class: 'small-caps' }, 0] }),
   ],
   nodes: {
     paragraph: (node, ctx) => styledBlock(node, ctx, () => ctx.inline(node.content)),
-    heading: (node, ctx) => styledBlock(node, ctx, () =>
-      `${'='.repeat(node.attrs?.level ?? 1)} ${ctx.inline(node.content)}${ctx.label(node)}`),
+    heading: (node, ctx) => styledBlock(node, ctx, () => {
+      const { level = 1, number } = node.attrs ?? {};
+      const body = ctx.inline(node.content);
+      if (number === 'part') {
+        const count = (parts.get(ctx) ?? 0) + 1;
+        parts.set(ctx, count);
+        return `#part-heading([${PART[languageOf(plainText(node), ctx.lang)] ?? 'Part'} ${roman(count)}], [${body}])${ctx.label(node)}`;
+      }
+      return number === 'no' ? `#heading(level: ${level}, numbering: none)[${body}]${ctx.label(node)}` : `${'='.repeat(level)} ${body}${ctx.label(node)}`;
+    }),
     hardBreak: () => '#linebreak()',
   },
   marks: {
@@ -145,6 +180,7 @@ export const text: Feature = {
     strike: (body) => `#strike[${body}]`,
     subscript: (body) => `#sub[${body}]`,
     superscript: (body) => `#super[${body}]`,
+    smallCaps: (body) => `#smallcaps[${body}]`,
     code: (body) => `#raw(${str(body)})`,
     highlight: (body, attrs) => `#highlight(fill: ${color(attrs.color ?? '#fff3a3')})[${body}]`,
     textStyle: (body, attrs, ctx) => {
@@ -161,7 +197,7 @@ export const text: Feature = {
   config: {
     heading: {
       title: 'Heading',
-      fields: [{ key: 'label', label: 'Label (for references)', type: 'text', default: '' }],
+      fields: [NUMBER_FIELD, { key: 'label', label: 'Label (for references)', type: 'text', default: '' }],
     },
   },
   toolbar: [
@@ -187,8 +223,8 @@ export const text: Feature = {
     })),
   ],
 };
-// Headings carry a label so that they can be referenced.
+// Headings carry a label so that they can be referenced, and may do without a number.
 text.extensions!.push(Extension.create({
   name: 'headingLabel',
-  addGlobalAttributes: () => [{ types: ['heading'], attributes: { label: jsonAttribute('label', '')! } }],
+  addGlobalAttributes: () => [{ types: ['heading'], attributes: { label: jsonAttribute('label', '')!, number: jsonAttribute('number', 'auto')! } }],
 }));

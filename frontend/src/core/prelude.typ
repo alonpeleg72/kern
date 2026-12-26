@@ -28,7 +28,7 @@
     justify: justify, leading: _leading(line-spacing), spacing: paragraph-spacing,
     first-line-indent: (amount: first-line-indent, all: true),
   )
-  set block(spacing: paragraph-spacing)
+  set block(spacing: calc.max(paragraph-spacing, 1em)) // closer lines of text do not bring boxes closer
   set heading(numbering: heading-numbering)
   // A heading in the other language keeps its place between the number and the dots (Unicode isolates).
   show outline.entry: it => link(it.element.location(), it.indented(it.prefix(),
@@ -49,6 +49,8 @@
   if date != [] { date; parbreak() }
   v(1em)
 }
+
+#let part-heading(number, title) = align(center, heading(level: 1, numbering: none, supplement: none, text(1.25em, number + h(0.7em) + title)))
 
 // Wraps a paragraph, heading or list that differs from the document defaults.
 #let para(dir: none, lang: auto, align: none, indent: 0, spacing: none, fill: none, body) = {
@@ -86,7 +88,7 @@
     set std.align(start)
     set block(spacing: 0pt)
     if title != none {
-      block(width: 100%, fill: if stroke-color == none { luma(100) } else { stroke-color }, inset: (x: inset, y: 0.5em), text(fill: white, strong(title)))
+      block(sticky: true, width: 100%, fill: if stroke-color == none { luma(100) } else { stroke-color }, inset: (x: inset, y: 0.5em), text(fill: white, strong(title)))
     }
     block(inset: inset, width: if width == auto { auto } else { 100% }, { set block(spacing: 1.2em); set std.align(align); body })
   }))
@@ -120,9 +122,11 @@
     let head = strong(name + if numbered [ #counter(figure.where(kind: "env-algorithm")).display()] + if title != none { ":" })
     block(width: 100%, breakable: true, {
       set block(spacing: 0.5em)
-      rule
-      { head; if title != none [ #title] }
-      line(length: 100%, stroke: 0.4pt)
+      block(sticky: true, width: 100%, {
+        rule
+        { head; if title != none [ #title] }
+        line(length: 100%, stroke: 0.4pt)
+      })
       grid(
         columns: if numbers { (1.6em, 1fr) } else { (1fr,) }, row-gutter: 0.6em, column-gutter: 0.6em,
         ..for (i, (depth, body)) in lines.enumerate() {
@@ -144,3 +148,48 @@
 #let logo-lyx = _logo({ [L]; h(-0.12em); box(move(dy: 0.22em)[Y]); h(-0.12em); [X] })
 #let logo-typst = box(text(font: "Libertinus Serif", weight: "bold", fill: rgb("#239dad"))[typst])
 #let logo-kern = box(text(font: "Libertinus Serif", weight: "bold")[K#h(-0.06em)#text(fill: rgb("#1c66dc"))[ern]])
+
+// ---- Formulas ----
+#let _equation(body) = math.equation(block: true, numbering: none, body)
+/// How far a formula goes below its line: what a bar that hangs from the line adds to its height.
+#let _depth(body) = {
+  let bar = 200pt
+  measure(_equation(body)).height + bar - measure(_equation({ body; box(width: 0pt, height: bar, baseline: bar) })).height
+}
+#let _framed(body, stroke: .5pt, fill: none, width: auto) = context box(
+  stroke: stroke, fill: fill, inset: 3pt, width: width, baseline: _depth(math.display(body)) + 3pt, align(center, _equation(math.display(body))),
+)
+#let _under(arrow, body) = context math.attach(math.limits(body), b: math.stretch(arrow, size: measure(body).width))
+#let _lap(width, side, body) = context {
+  let own = measure(body).width
+  let before = if side == right { width - own } else if side == center { (width - own) / 2 } else { 0pt }
+  h(before); body; h(width - own - before)
+}
+#let _ghost(kind, body) = context {
+  let (width, height) = measure(_equation(body))
+  let depth = _depth(body)
+  if kind == "hphantom" { box(width: width, height: 0pt) }
+  else if kind == "vphantom" { box(width: 0pt, height: height, baseline: depth) }
+  else { box(width: width, height: 0pt, place(left + bottom, dy: depth, box(width: width, _equation(body)))) }
+}
+#let _array(columns, flush: false, ..cells) = context {
+  set text(dir: ltr)
+  let table = pad(x: if flush { -.5em } else { 0em },  grid(columns: columns.len(), align: columns.map(side => side + horizon), inset: (x: .5em, y: .3em), ..cells))
+  box(baseline: measure(table).height / 2 - .25em, table)
+}
+/// Lines that belong together, in the middle of a formula.
+#let _lines(body) = context box(baseline: measure(_equation(body)).height / 2 - .25em, _equation(body))
+/// A step of a proof: what it follows from, above a line.
+#let _rule(..parts, left: none, right: none, line: "single") = context {
+  let all = parts.pos()
+  let above = grid(columns: all.len() - 1, column-gutter: 1.5em, align: bottom, ..all.slice(0, -1))
+  let width = calc.max(measure(above).width, measure(all.last()).width) + .4em
+  let bar = if line == "no" { none } else { (thickness: .5pt, dash: if line in ("dotted", "dashed") { line }) }
+  let one = std.line(length: width, stroke: bar)
+  let tree = grid(columns: 1, align: center, row-gutter: .35em, above, if line == "double" { one; v(-1em); one } else { one }, all.last())
+  if left == none and right == none { box(baseline: measure(tree).height / 2 - .25em, tree) } else {
+    let below = measure(all.last()).height
+    let side(label) = if label != none { box(inset: (bottom: below), text(.8em, label)) }
+    box(baseline: measure(tree).height / 2 - .25em, grid(columns: 3, column-gutter: .3em, align: bottom, side(left), tree, side(right)))
+  }
+}

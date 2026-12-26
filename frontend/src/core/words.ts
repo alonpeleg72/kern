@@ -3,7 +3,7 @@ import { symbolMap } from 'tex2typst';
 import { insertTemplate } from './lyx-insert.ts';
 import { expandMacros, parseMacros } from './macros.ts';
 import { ownParts } from '../math/model.ts';
-import { drawMath } from './mathjax.ts';
+import { latexToTypst, normalizeLatex } from './latex.ts';
 
 /** What a word stands for: something to insert (#0 and #? are empty parts), or a font for the letters after it. */
 export type Meaning = { template: string } | { font: string };
@@ -45,10 +45,9 @@ function tryParts(command: string, preamble: string): number | null {
   const parts = ownParts(command);
   if (parts !== null) return parts;
   for (let parts = 0; parts <= 3; parts++) {
-    try {
-      drawMath(expandMacros(command + '{a}'.repeat(parts), macros), true, '');
-      return parts;
-    } catch { /* needs more, or is unknown */ }
+    const typst = latexToTypst(normalizeLatex(expandMacros(command + '{a}'.repeat(parts), macros)));
+    if (typst === command.slice(1) && !symbolMap.has(typst)) return null; // a name of Typst's
+    if (typst !== null) return parts;
   }
   return null;
 }

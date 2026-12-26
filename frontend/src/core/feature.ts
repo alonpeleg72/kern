@@ -23,6 +23,8 @@ export interface Context {
   dir: Direction;
   /** And its language, such as "en". */
   lang: string;
+  /** Inside a box, a quote, a list... rather than on the page itself. */
+  nested: boolean;
   inline(nodes?: DocNode[]): string;
   blocks(nodes?: DocNode[]): string;
   withDir<T>(dir: Direction, run: () => T): T;

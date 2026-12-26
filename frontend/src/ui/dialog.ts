@@ -56,6 +56,16 @@ export function confirmDialog(title: string, message: string, accept: string): P
   ]);
 }
 
+/** What came out differently in a document made by another program. */
+export async function showNotices(name: string, notices: string[]): Promise<void> {
+  if (!notices.length) { toast('Opened as a new document. Everything has a counterpart here.', 'info', 5000); return; }
+  await openDialog(`"${name}" was opened as a new document`, (close) => [
+    h('p', {}, 'The original file was not changed. Everything in it is here, but some of it looks different. Notes in yellow do not print.'),
+    h('ul', { class: 'notices' }, ...notices.map((notice) => h('li', { dir: 'auto' }, notice))),
+    h('footer', {}, h('span', { class: 'space' }), h('button', { type: 'button', class: 'primary', onclick: () => close(null) }, 'OK')),
+  ]);
+}
+
 export function toast(message: string, kind: 'info' | 'error' = 'info', duration = kind === 'error' ? 8000 : 2500) {
   const element = h('div', { class: `toast ${kind}`, role: 'status' }, message);
   // One at a time, except that errors stay until they have been read.

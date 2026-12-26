@@ -265,7 +265,10 @@ function block(source: string, assets: Assets): DocNode[] {
   }
 }
 
-export interface Imported { content: DocNode; settings: Settings; /** How many blocks stayed Typst. */ raw: number }
+export interface Imported {
+  content: DocNode; settings: Settings; /** How many blocks stayed Typst. */ raw: number;
+  /** What is not quite as it was, in words. */ notices?: string[];
+}
 
 export function importTypst(source: string, assets: Assets = {}): Imported {
   const settings = defaultSettings();

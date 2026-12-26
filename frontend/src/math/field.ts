@@ -2,7 +2,7 @@
 // every structure has parts, and the arrow keys go through them. Names, shortcuts and Tab are in ui/math-keys.ts.
 import type { Macros } from '../core/macros.ts';
 import { Atom, Cell, HEBREW, addScript, fromCharacter, letter, parse, removeScript, script, scriptPart, sign, write } from './model.ts';
-import { draw, newMath } from './render.ts';
+import { draw, fitBrackets, newMath } from './render.ts';
 import css from './field.css?inline';
 
 export interface Place { cell: Cell; index: number }
@@ -26,6 +26,16 @@ const SIGNS: [string[], string][] = ([
 ] as [string, string][]).map(([typed, sign]) => [typed.split(' '), sign]);
 
 let sheet: CSSStyleSheet | undefined;
+const FONT = '16px "Kern Math"';
+/** Formulas without the cursor get their brackets right once they are on screen, all together: one by one each would lay out the page. */
+const drawnAnew = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+  const fields = entries.map(({ target }) => target as MathField);
+  for (const field of fields) drawnAnew!.unobserve(field);
+  // In another font the sizes would be wrong.
+  if (!document.fonts.check(FONT)) { void document.fonts.load(FONT).then(() => { for (const field of fields) if (field.isConnected) drawnAnew!.observe(field); }); return; }
+  const fits = fields.map((field) => fitBrackets(field.formula));
+  for (const fit of fits) fit();
+});
 // There is no page when documents are only compiled, as in the tests.
 const Base = typeof HTMLElement === 'undefined' ? class {} as typeof HTMLElement : HTMLElement;
 
@@ -103,11 +113,12 @@ export class MathField extends Base {
       this.anchor = null;
       this.redraw();
     });
-    this.resized = new ResizeObserver(() => this.refresh());
+    this.resized = new ResizeObserver(() => { if (this.hasCursor) this.refresh(); });
     this.redraw();
   }
-  connectedCallback() { this.resized?.observe(this); }
-  disconnectedCallback() { this.resized?.disconnect(); }
+  connectedCallback() { this.resized?.observe(this); if (this.built) drawnAnew?.observe(this); }
+  disconnectedCallback() { this.resized?.disconnect(); drawnAnew?.unobserve(this); }
+  get formula() { return this.math; }
   override focus() { this.typed?.focus({ preventScroll: true }); }
   get hasCursor() { return this.isConnected && !this.hidden && !!this.shadowRoot?.activeElement; }
 
@@ -384,6 +395,7 @@ export class MathField extends Base {
     if (!this.built) return;
     for (const atom of this.everyAtom()) { atom.element = null; for (const cell of atom.cells) cell.element = null; }
     draw(this.math, this.root, this.macros);
+    if (this.isConnected && !this.hasCursor) { drawnAnew?.unobserve(this); drawnAnew?.observe(this); }
     // The command being typed, where the cursor is.
     if (this.pending !== null) {
       const text = document.createElementNS('http://www.w3.org/1998/Math/MathML', 'mtext');
@@ -398,7 +410,13 @@ export class MathField extends Base {
   /** The cursor, the selection, and the frames of the parts the cursor is in. */
   refresh() {
     if (!this.built) return;
-    const focused = this.hasCursor;
+    if (this.hasCursor) fitBrackets(this.math)();
+    else {
+      // Nothing to measure: in a document with thousands of formulas that would lay it all out for each of them.
+      this.caret.hidden = this.chosen.hidden = true;
+      this.marks.replaceChildren();
+      return;
+    }
     const origin = this.getBoundingClientRect();
     const { scale } = this;
     const border = this.clientLeft;
@@ -406,7 +424,7 @@ export class MathField extends Base {
       element.style.cssText = `left:${(left - origin.left) / scale - border - gap}px;top:${(top - origin.top) / scale - border - gap}px;width:${width / scale + gap * 2}px;height:${height / scale + gap * 2}px`;
     };
     const pending = this.math.querySelector('.pending')?.getBoundingClientRect();
-    const box = focused ? this.caretBox() : null;
+    const box = this.caretBox();
     this.caret.hidden = !box || (this.selected && !pending);
     if (box) {
       if (pending) box.x = pending.right;
@@ -416,7 +434,7 @@ export class MathField extends Base {
       this.caret.getAnimations().forEach((animation) => { animation.currentTime = 0; });
     }
     const { cell, from, to } = this.range();
-    this.chosen.hidden = !focused || from === to;
+    this.chosen.hidden = from === to;
     if (!this.chosen.hidden) {
       const boxes = isWords(cell) ? [cell.element!.getBoundingClientRect()] : cell.atoms.slice(from, to).flatMap(({ element }) => element?.getBoundingClientRect() ?? []).filter(({ height }) => height);
       const [one, two] = [this.xAt(cell, from), this.xAt(cell, to)];
@@ -426,7 +444,7 @@ export class MathField extends Base {
       put(this.chosen, { left: Math.min(one, two), top, width: Math.abs(two - one), height: bottom - top });
     }
     const frames: HTMLElement[] = [];
-    if (focused && this.pending === null) for (let at = this.cell; at.parent; at = at.parent.cell!) {
+    if (this.pending === null) for (let at = this.cell; at.parent; at = at.parent.cell!) {
       if (!at.element) continue;
       const own = at.element.getBoundingClientRect();
       const frame = document.createElement('span');

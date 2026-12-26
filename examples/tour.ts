@@ -68,6 +68,8 @@ export const tour: Json = n('doc', {}, [
   ]),
   n('quote', { attribution: 'דונלד קנות׳' }, [p('אופטימיזציה מוקדמת היא שורש כל רע.')]),
   p('אימוג׳י 😀 🎉 ✨ והערת שוליים', n('footnote', { text: 'עם מתמטיקה $x^2$.' }), ', וציטוט ', n('citation', { key: 'knuth', supplement: '12' }), '.'),
+  p('הערה שלא מודפסת', n('note', { kind: 'note', text: 'לבדוק את המקור' }), '.'),
+  n('noteBlock', { kind: 'comment', title: 'לעצמי' }, [p('כל מה שכאן נשאר במסמך, ולא מודפס.')]),
   n('divider'), n('verticalSpace', { amount: 1 }),
   p('א', n('horizontalSpace', { stretch: true }), 'ב'),
   code('rawTypst', '#text(fill: gradient.linear(red, blue))[Raw Typst]', {}),

@@ -4,13 +4,12 @@ import { Extension, InputRule, Node, mergeAttributes, type Editor, type NodeView
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state';
 import { LABEL_FIELD, fieldAttributes, jsonAttribute, type Feature, type Field } from '../core/feature.ts';
-import { normalizeLatex } from '../core/latex.ts';
-import { expandMacros, parseMacros } from '../core/macros.ts';
-import { drawMath } from '../core/mathjax.ts';
+import { parseMacros } from '../core/macros.ts';
 import { math as toTypst } from '../core/math.ts';
 import { onSettingsChange, state } from '../core/state.ts';
 import type { MathField, Side } from '../math/field.ts';
 import { parse } from '../math/model.ts';
+import { formulaPicture } from '../ui/formula-picture.ts';
 import { setActiveField } from '../ui/math-bar.ts';
 import { createMathKeys } from '../ui/math-keys.ts';
 import { ZoneKeys, selectZone, selectZoneInFormula } from '../ui/select-zone.ts';
@@ -24,17 +23,19 @@ const BLOCK_FIELDS: Field[] = [
 /** From where the cursor comes into the next formula that is selected. Set by the key that does it. */
 let coming: Parameters<MathField['enter']>[0] = 'new';
 
-/** The formula as a picture, for commands the formula editor cannot show; their LaTeX if only TeX knows them. */
-function showDrawn(target: HTMLElement, latex: string, display: boolean) {
-  try {
-    const expanded = normalizeLatex(expandMacros(latex, parseMacros(fullPreamble(state.settings))));
-    const { svg, height, depth } = drawMath(expanded, display, state.settings.hebrewFont);
-    const image = document.createElement('img');
-    image.src = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-    image.alt = latex;
-    image.style.cssText = `height: ${height}em; vertical-align: ${-depth}em`;
-    target.replaceChildren(image);
-  } catch { target.textContent = latex; }
+/** The formula as a picture, for commands the formula editor cannot show; their LaTeX if nobody knows them. */
+async function showDrawn(target: HTMLElement, latex: string, display: boolean) {
+  target.dataset.latex = latex;
+  if (!target.firstChild) target.textContent = latex;
+  const { features } = await import('./index.ts'); // which has this one too
+  const picture = await formulaPicture(latex, display, features);
+  if (target.dataset.latex !== latex) return; // changed meanwhile
+  if (!picture) { target.textContent = latex; return; }
+  const image = document.createElement('img');
+  image.src = picture.url;
+  image.alt = latex;
+  image.style.cssText = `height: ${picture.height}em; vertical-align: ${-picture.depth}em`;
+  target.replaceChildren(image);
 }
 
 const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, editor, getPos }) => {
@@ -60,7 +61,7 @@ const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, ed
     const editable = !field.unknown.length;
     field.hidden = !editable;
     drawn.hidden = editable;
-    if (!editable) showDrawn(drawn, node.attrs.latex, display);
+    if (!editable) void showDrawn(drawn, node.attrs.latex, display);
   };
   const load = () => {
     field.load(node.attrs.latex, parseMacros(fullPreamble(state.settings)));
@@ -237,6 +238,12 @@ export const math: Feature = {
   name: 'math',
   extensions: [InlineMath, BlockMath, FormulaKeys, ZoneKeys],
   nodes: {
+    /** Not in documents: a formula alone, for the editor (ui/formula-picture.ts). */
+    formulaPicture({ attrs }, ctx) {
+      const formula = `$${toTypst(attrs?.latex ?? '', ctx, !!attrs?.display)}$`;
+      return `#page(width: auto, height: auto, margin: 0pt, fill: none, numbering: none, _equation(math.${attrs?.display ? 'display' : 'inline'}(${formula})))
+#context page(width: 1pt + calc.max(0pt, _depth(math.${attrs?.display ? 'display' : 'inline'}(${formula}))), height: 1pt, margin: 0pt, numbering: none)[]`;
+    },
     mathInline: (node, ctx) => `$${toTypst(node.attrs?.latex ?? '', ctx)}$`,
     mathBlock(node, ctx) {
       const body = `$ ${toTypst(node.attrs?.latex ?? '', ctx, true)} $`;

@@ -7,7 +7,12 @@ export const FORMAT_VERSION = 1;
 /** Files referenced by the Typst source (images, refs.bib), base64 encoded, by their path. */
 export type Assets = Record<string, string>;
 
-export interface CompileRequest { source: string; assets: Assets }
+export interface CompileRequest {
+  source: string;
+  assets: Assets;
+  /** Ids of the pages the window has, which need not be sent again. */
+  have?: string[];
+}
 
 export interface Diagnostic {
   message: string;
@@ -24,6 +29,10 @@ export interface CompileResponse {
   pages: PageBox[];
   diagnostics: Diagnostic[];
 }
+
+/** A typeset page. The same id means that it looks the same. */
+export interface Page { id: string; width: number; height: number; /** Left out if the window has it. */ svg?: string }
+export interface PagesResponse { /** Null if compilation failed. */ pages: Page[] | null; diagnostics: Diagnostic[] }
 
 export interface LatexRequest {
   /** \usepackage lines and macros. */
@@ -43,7 +52,7 @@ export interface OpenedFile {
   /** null: a sample, to be saved under a new name. */
   path: string | null;
   name: string;
-  /** Present for a Typst file: the files next to it that it uses. */
+  /** Present for a Typst or LyX file: the files it uses. */
   assets?: Assets;
   /** Modification time on disk, to notice changes made elsewhere. */
   modified: number | null;
@@ -87,7 +96,7 @@ export interface Defaults {
 
 /** What the backend offers the editor, as `window.desktop`. */
 export interface Desktop {
-  compile(request: CompileRequest): Promise<CompileResponse>;
+  compile(request: CompileRequest): Promise<PagesResponse>;
   latex(request: LatexRequest): Promise<LatexPicture>;
   /** Asks where to save. Resolves with the file name, or null if cancelled. */
   exportDocument(request: CompileRequest, format: ExportFormat, suggestedName: string): Promise<string | null>;

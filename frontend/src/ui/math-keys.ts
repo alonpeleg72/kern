@@ -2,9 +2,7 @@
 // first empty part, and Alt+M followed by a letter inserts a structure. The \ can be left out: a whole word that is
 // the name of something becomes it when Tab is pressed, and only then: it could also be letters multiplied.
 import { fullPreamble } from '../core/defaults.ts';
-import { normalizeLatex } from '../core/latex.ts';
-import { expandMacros, parseMacros } from '../core/macros.ts';
-import { drawMath } from '../core/mathjax.ts';
+import { parseMacros } from '../core/macros.ts';
 import { state } from '../core/state.ts';
 import { commandParts, meaningOf, type Meaning } from '../core/words.ts';
 import { insertTemplate } from '../core/lyx-insert.ts';
@@ -119,12 +117,7 @@ export function createMathKeys(field: MathField) {
   const hint = h('span', { class: 'math-hint', 'aria-hidden': 'true', hidden: true });
   const look = (template: string, given = '') => {
     const latex = template.replace('#0', () => given || (/\\math|\\bold|\\text/.test(template) ? 'ABC' : '\\placeholder{}')).replace(/#[0?]/g, '\\placeholder{}');
-    const own = picture(latex, preamble());
-    if (own) return own;
-    try {
-      const { svg, height } = drawMath(normalizeLatex(expandMacros(latex, parseMacros(preamble()))), false, state.settings.hebrewFont);
-      return h('img', { alt: '', src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, style: `height:${height}em` });
-    } catch { return null; }
+    return picture(latex, preamble());
   };
   function showHint() {
     hint.hidden = true;

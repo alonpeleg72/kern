@@ -11,9 +11,9 @@ test.each([
   '\\lim_{\\placeholder{}\\to\\infty}', '\\underbrace{a+b}_{n}', '\\textcolor{#ff0000}{x}', '\\operatorname*{argmin}_{x}', "f''\\left(x\\right)", '{}^{a}\\!/_{b}', '\\not=', '\\big(x\\big)', '\\xrightarrow[a]{b}', '\\substack{a\\\\ b}', '\\boxed{E=mc^2}', '\\braket{a|b}\\ket{0}', '\\xrightleftharpoons{k}', 'x\\label{a b}',
 ])('%s is written as it was read', (latex) => expect(again(latex)).toEqual([latex, []]));
 
-test.each([['\\frac12', '\\frac{1}{2}'], ['x^\\alpha', 'x^{\\alpha}'], ['\\mathbb R', '\\mathbb{R}'], ['a % note\n+b', 'a+b'], ['נפח=5', '\\text{נפח}=5'], ['a≤b', 'a\\le b'], ['\\sqrt{}', '\\sqrt{\\placeholder{}}'], ['x^2_1', 'x_1^2']])('%s means %s', (latex, written) => expect(again(latex)).toEqual([written, []]));
+test.each([['\\frac12', '\\frac{1}{2}'], ['a \\over b', '\\frac{a}{b}'], ['E\\cap{n-1 \\choose k}+1', 'E\\cap{\\binom{n-1}{k}}+1'], ['G\\slash e', 'G/e'], ['x^\\alpha', 'x^{\\alpha}'], ['\\mathbb R', '\\mathbb{R}'], ['a % note\n+b', 'a+b'], ['נפח=5', '\\text{נפח}=5'], ['a≤b', 'a\\le b'], ['\\sqrt{}', '\\sqrt{\\placeholder{}}'], ['x^2_1', 'x_1^2']])('%s means %s', (latex, written) => expect(again(latex)).toEqual([written, []]));
 
-test.each(['\\cancelto{0}{x}', '\\ce{2H2 + O2 -> 2H2O}', 'a\\foo b', '\\begin{prooftree}x\\end{prooftree}', '\\frac{a', 'a}b', 'a&b', '\\left(x', 'a \\over b'])('%s is not known, and does not stop the reader', (latex) => {
+test.each(['\\cancelto{0}{x}', '\\ce{2H2 + O2 -> 2H2O}', 'a\\foo b', '\\begin{prooftree}x\\end{prooftree}', '\\frac{a', 'a}b', 'a&b', '\\left(x'])('%s is not known, and does not stop the reader', (latex) => {
   expect(again(latex)[1].length).toBeGreaterThan(0);
 });
 test('own commands keep their name and have parts', () => {

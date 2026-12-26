@@ -33,7 +33,8 @@ export async function drawingPicture(attrs: Record<string, unknown>): Promise<{ 
   ] };
   const { source, assets } = await withPictures(
     () => generate(doc, { ...state.settings, title: '', author: '', date: '', columns: 1, bibliography: '' }, features), desktop.latex);
-  const { svg, diagnostics } = await desktop.compile({ source, assets });
+  const { pages, diagnostics } = await desktop.compile({ source, assets });
+  const svg = pages?.[0]?.svg;
   return svg ? { url: `data:image/svg+xml,${encodeURIComponent(svg)}` } : { error: diagnostics[0]?.message ?? 'Unknown error' };
 }
 

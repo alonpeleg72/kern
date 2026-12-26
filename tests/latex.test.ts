@@ -1,45 +1,21 @@
 import { joinPreambles } from '../frontend/src/core/defaults.ts';
-import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
-import { ConfigurationHandler } from 'mathjax-full/js/input/tex/Configuration.js';
-import { MapHandler } from 'mathjax-full/js/input/tex/MapHandler.js';
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { compile } from '../backend/compiler.ts';
 import { buildDocument } from '../backend/latex/document.ts';
 import { expandMacros, parseMacros } from '../frontend/src/core/macros.ts';
-import { drawMath } from '../frontend/src/core/mathjax.ts';
+import prelude from '../frontend/src/core/prelude.typ?raw';
 import { latexToTypst, normalizeLatex } from '../frontend/src/core/latex.ts';
 import { inlineMath, latexBlock, latexEngine, p, typeset, typesetAll } from './helpers.ts';
 
-/** Every math command and environment MathJax has: practically all of LaTeX, AMS, mathtools, mhchem, physics… */
-function everyCommand(): string[][] {
-  const found = new Map<string, string[]>();
-  for (const name of AllPackages) {
-    const { handler } = ConfigurationHandler.get(name) ?? {};
-    for (const kind of ['macro', 'environment'] as const) for (const map of handler?.[kind] ?? []) {
-      const entries: Map<string, unknown> | undefined = (MapHandler.getMap(map) as any)?.map;
-      for (const c of entries?.keys() ?? []) found.set(`${kind} ${c}`, kind === 'environment'
-        ? [`\\begin{${c}}a & b\\\\ c & d\\end{${c}}`, `\\begin{${c}}{cc}a & b\\\\ c & d\\end{${c}}`, `\\begin{${c}}a\\end{${c}}`, `\\begin{${c}}{2}a & b\\end{${c}}`]
-        : [`x \\${c} y`, `\\${c}{a}`, `\\${c}{a}{b}`, `\\${c}{a}{b}{c}`, `\\${c}{red}{b}`, `\\${c}{1em} a`]);
-    }
-  }
-  return [...found.values()];
-}
-
 test('every LaTeX math command that has a meaning can be typeset', () => {
-  const lines: string[] = [];
-  let drawn = 0;
-  for (const forms of everyCommand()) {
-    // How many arguments a command takes is not recorded: use the first form that makes sense.
-    const form = forms.find((latex) => { try { drawMath(latex, true, 'Heebo'); return true; } catch { return false; } });
-    if (!form) continue;
-    const typst = latexToTypst(normalizeLatex(form));
-    if (typst === null) drawn++;
-    else lines.push(typst);
-  }
-  expect(lines.length).toBeGreaterThan(450);
-  expect(drawn).toBeGreaterThan(450);
-  const { diagnostics } = compile({ source: lines.map((line) => `$ ${line} $`).join('\n'), assets: {} });
-  expect(diagnostics.filter(({ severity }) => severity === 'error').map(({ message, line }) => `${message}: ${lines[line ?? 0]}`)).toEqual([]);
+  // Practically all of LaTeX, AMS, mathtools, mhchem and more, each in a form that makes sense.
+  const commands: string[] = JSON.parse(readFileSync(new URL('latex-commands.json', import.meta.url), 'utf8'));
+  const typst = commands.map((latex) => latexToTypst(normalizeLatex(latex)));
+  expect(commands.filter((_, i) => typst[i] === null)).toEqual([]);
+  const { diagnostics } = compile({ source: [prelude, ...typst.map((one) => `$ ${one} $`)].join('\n'), assets: {} });
+  const first = prelude.split('\n').length;
+  expect(diagnostics.filter(({ severity }) => severity === 'error').map(({ message, line }) => `${message}: ${commands[(line ?? 0) - first]}`)).toEqual([]);
 });
 
 test('the best way is chosen', () => {
@@ -48,7 +24,7 @@ test('the best way is chosen', () => {
   for (const latex of ['\\boxed{x}', '\\ce{2H2 + O2 -> 2H2O}', '\\xrightarrow[a]{b}', '\\smash{x}', '\\acute{e}', '\\cancelto{0}{x}', '\\dv{f}{x}', '\\begin{array}{lr}a&b\\end{array}',
     '\\begin{prooftree}\\AxiomC{$A$}\\UnaryInfC{$B$}\\end{prooftree}', '\\textcolor{red}{x}', '\\bra{\\psi}\\ketbra{a}{b}']) {
     const { body, errors, warnings } = typeset([p(inlineMath(latex))]);
-    expect(body, latex).toContain('#box(baseline');
+    expect(body, latex).not.toContain('image(');
     expect([...errors, ...warnings], latex).toEqual([]);
   }
   for (const latex of ['\\[x\\]', '$x$', '\\(x\\)', '\\begin{equation}x\\label{a}\\end{equation}', 'x\\nonumber']) expect(latexToTypst(normalizeLatex(latex)), latex).toBe('x');
@@ -97,7 +73,7 @@ describe('LaTeX blocks', () => {
   test('missing packages are named, for the installed TeX to take over', async () => {
     // The user's preamble and the document's may define the same command.
     await latexEngine.render({ preamble: joinPreambles('\\newcommand{\\RR}{A}', '\\newcommand{\\RR}{B}'), body: '\\RR', width: 400 });
-    await expect(latexEngine.render({ preamble: '\\usepackage{siunitx}', body: 'x', width: 400 })).rejects.toThrow('siunitx.sty');
+    await expect(latexEngine.render({ preamble: '\\usepackage{siunitx}', body: '\\qty{3}{m}', width: 400 })).rejects.toThrow('siunitx.sty');
   });
   test('formulas only TeX can do', async () => {
     const { errors, warnings, body } = await typesetAll([p(inlineMath('\\hbox to 2em{\\hrulefill}'))]);

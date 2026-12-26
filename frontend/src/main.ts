@@ -62,10 +62,11 @@ const showTitle = () => {
   title.title = documents.recoveryFile() ? `Recovery copy: ${documents.recoveryFile()}` : '';
   desktop.setState({ name: state.name, dirty: state.dirty });
 };
-const documents = createDocuments(editor, produce, showTitle);
+const documents = createDocuments(editor, produce, showTitle, preview.opened);
 
 function applyLanguage() {
   paper.dir = languageDirection(languageNow(editor.state.doc));
+  paper.classList.toggle('long', editor.state.doc.childCount > 150);
 }
 function applySettings() {
   const { font, hebrewFont, fontSize, pageFill, headingNumbering, numberEquations } = state.settings;

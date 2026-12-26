@@ -1,13 +1,14 @@
 // Images, and floats with an editable caption.
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
-import { LABEL_FIELD, fieldAttributes, type DocNode, type Feature, type Field } from '../core/feature.ts';
+import { LABEL_FIELD, fieldAttributes, type Context, type DocNode, type Feature, type Field } from '../core/feature.ts';
 import { args, num, plainText, str } from '../core/typst.ts';
 import { pickFile, readAsDataUrl } from '../ui/files.ts';
 
 const IMAGE_FIELDS: Field[] = [
   { key: 'width', label: 'Width (%)', type: 'number', default: 60, min: 5, max: 100, step: 5 },
   { key: 'align', label: 'Position', type: 'select', default: 'center', options: [['start', 'Start'], ['center', 'Center'], ['end', 'End']] },
+  { key: 'rotate', label: 'Turn (°)', type: 'number', default: 0, min: -360, max: 360, step: 15 },
   { key: 'alt', label: 'Description', type: 'text', default: '' },
 ];
 const FLOAT_FIELDS: Field[] = [
@@ -34,7 +35,7 @@ const Image = Node.create({
   // Only embedded images: a web address would work in the editor but not in Typst.
   parseHTML: () => [{ tag: 'img[src^="data:"]' }],
   renderHTML: ({ node, HTMLAttributes }) => ['img', mergeAttributes(HTMLAttributes, {
-    style: `width:${node.attrs.width}%;margin-inline:${node.attrs.align === 'start' ? '0 auto' : node.attrs.align === 'end' ? 'auto 0' : 'auto'}`,
+    style: `width:${node.attrs.width}%;margin-inline:${node.attrs.align === 'start' ? '0 auto' : node.attrs.align === 'end' ? 'auto 0' : 'auto'}${node.attrs.rotate ? `;rotate:${node.attrs.rotate}deg` : ''}`,
   })],
   addProseMirrorPlugins() {
     const { editor } = this;
@@ -79,6 +80,9 @@ const Caption = Node.create({
   },
 });
 
+/** While a float is being written. */
+const inside = new WeakSet<Context>();
+
 const insertFloat = (kind: string, content: () => object | null) => (editor: Editor) => {
   const body = content() ?? { type: 'paragraph' };
   editor.chain().focus().insertContent({ type: 'float', attrs: { kind, captionTop: kind === 'table' }, content: [body, { type: 'caption' }] }).run();
@@ -95,22 +99,29 @@ export const figures: Feature = {
         return '';
       }
       const position = /^(start|end)$/.test(attrs.align) ? attrs.align : 'center';
-      return `#align(${position}, image(${str(file)}, width: ${num(attrs.width, 60)}%${attrs.alt ? `, alt: ${str(attrs.alt)}` : ''}))`;
+      const image = `image(${str(file)}, width: ${num(attrs.width, 60)}%${attrs.alt ? `, alt: ${str(attrs.alt)}` : ''})`;
+      return `#align(${position}, ${num(attrs.rotate) ? `rotate(${num(attrs.rotate)}deg, reflow: true, ${image})` : image})`;
     },
     float: (node, ctx) => ctx.directed(plainText(node), () => {
       const { kind, placement, columns, captionTop } = node.attrs ?? {};
       const parts = (node.content ?? []).filter((child) => child.type !== 'caption');
       const caption = node.content?.find((child) => child.type === 'caption');
       const count = Math.max(1, Math.round(num(columns, 1)));
+      // Figures within a figure are its (a), (b)...
+      const isPart = inside.has(ctx);
+      const hasParts = parts.some(({ type }) => type === 'float');
+      if (!isPart) inside.add(ctx);
       const body = count > 1
         ? `#grid(columns: (1fr,) * ${count}, gutter: 1em, align: center + horizon,\n${parts.map((part: DocNode) => `[${ctx.blocks([part])}],`).join('\n')}\n)`
         : ctx.blocks(parts);
       const hasCaption = caption && (plainText(caption).trim() || caption.content?.length);
       const figure = `#figure(${args({
-        kind: /^(table|raw)$/.test(kind) ? kind : 'image',
-        placement: /^(auto|top|bottom)$/.test(placement) ? placement : undefined,
-        caption: hasCaption ? `figure.caption(position: ${captionTop ? 'top' : 'bottom'})[${ctx.inline(caption.content)}]` : undefined,
-      })})[\n${body}\n]${ctx.label(node)}`;
+        kind: isPart ? '"part"' : /^(table|raw)$/.test(kind) ? kind : 'image',
+        ...(isPart ? { supplement: '[]', numbering: '"(a)"' } : {}),
+        placement: !isPart && /^(auto|top|bottom)$/.test(placement) ? placement : undefined,
+        caption: hasCaption ? `figure.caption(${isPart ? 'separator: [ ], ' : ''}position: ${captionTop ? 'top' : 'bottom'})[${ctx.inline(caption.content)}]` : undefined,
+      })})[\n${hasParts && !isPart ? '#counter(figure.where(kind: "part")).update(0)\n' : ''}${body}\n]${ctx.label(node)}`;
+      if (!isPart) inside.delete(ctx);
       return figure;
     }),
   },

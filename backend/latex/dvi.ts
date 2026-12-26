@@ -74,11 +74,18 @@ export function dviToSvg(dvi: Buffer, loadFont: FontLoader, words: { path(x: num
     if (command === 'kern:here') mark = { x: pt(h), baseline: pt(v) };
     const [, index, size] = /^kern:word (\d+) ([\d.]+)pt$/.exec(command) ?? [];
     if (index) out += `<path fill="${colors.at(-1)}" stroke="none" d="${words[+index]?.path(pt(h), pt(v), +size!) ?? ''}"/>`;
+    const [, transform, amounts] = /^kern:(scale|rotate) ([-\d. ]+)$/.exec(command) ?? [];
+    if (transform) {
+      const [a = 1, b = a] = amounts!.trim().split(/\s+/).map(Number);
+      out += `<g transform="translate(${pt(h)} ${pt(v)}) ${transform === 'scale' ? `scale(${a} ${b})` : `rotate(${-a})`} translate(${pt(-h)} ${pt(-v)})">`;
+    } else if (command === 'kern:end') out += '</g>';
     const [, action, value] = /^color (push|pop)(.*)$/s.exec(command) ?? [];
     if (action === 'push') colors.push(cssColor(value!));
     else if (action === 'pop') { if (colors.length > 1) colors.pop(); } else if (command.startsWith('dvisvgm:raw ')) {
       out += command.slice(12).replaceAll('{?x}', String(pt(h))).replaceAll('{?y}', String(pt(v))).replaceAll('{?nl}', '\n')
-        .replaceAll('<svg beginpicture>', '<g>').replaceAll('</svg endpicture>', '</g>');
+        
+        // Letters say so themselves, and pictures inside a node, such as the cells of a matrix, need their lines.
+        .replace(/<g stroke="none"/g, '<g').replaceAll('<svg beginpicture>', '<g>').replaceAll('</svg endpicture>', '</g>');
     }
   };
 
