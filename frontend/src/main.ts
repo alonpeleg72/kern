@@ -98,8 +98,16 @@ async function editSettings() {
   ]);
   if (!values) return;
   const { myPreamble, ...settings } = values;
-  if (myPreamble !== defaults.preamble) await saveDefaults({ preamble: myPreamble });
+  // At once: until then the change would not count as unsaved, and could go to another document opened meanwhile.
   updateSettings(settings);
+  if (myPreamble !== defaults.preamble && await saveDefaults({ preamble: myPreamble })) defaultsChanged();
+}
+/** Macros are taught to formulas, and the pages are made anew, as after a change of the settings; the document itself did not change. */
+function defaultsChanged() {
+  const { dirty } = state;
+  updateSettings({});
+  state.dirty = dirty;
+  showTitle();
 }
 const MY_PREAMBLE = { key: 'myPreamble', label: 'Mine, in every document', type: 'textarea', default: '' } as const;
 async function saveDefaults(changes: Partial<Defaults>): Promise<boolean> {
@@ -112,8 +120,7 @@ async function saveDefaults(changes: Partial<Defaults>): Promise<boolean> {
     return false;
   }
 }
-// Macros are taught to formulas, and the pages are made anew, as after a change of the settings; the document itself did not change.
-const lyxFiles = createLyxFiles(editor, allActions, saveDefaults, () => { const { dirty } = state; updateSettings({}); state.dirty = dirty; showTitle(); });
+const lyxFiles = createLyxFiles(editor, allActions, saveDefaults, defaultsChanged);
 const showHelp = () => void openDialog('Shortcuts', (close) => [h('p', {}, 'Used to your own LyX shortcuts? ',
   h('button', { type: 'button', onclick: () => { close(null); lyxFiles.show(); } }, 'Add your LyX files…')), h('table', { class: 'help' }, ...[
   ...allActions.filter((action) => action.shortcut).map(({ label, shortcut }) => [label, shortcutText(shortcut)]),
