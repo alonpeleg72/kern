@@ -255,6 +255,53 @@ await run(async () => {
     assert.equal(await inText(), 'one/two');
     await page.evaluate((json) => { (document.querySelector('.tiptap') as any).editor.commands.setContent(json); }, before);
   });
+  await step('zoom: keys, wheel and buttons', async () => {
+    const shown = () => page.locator('.zoom').innerText().then((text) => /\d+%/.exec(text)![0]);
+    const size = () => page.locator('.tiptap p').first().evaluate((element) => (element as HTMLElement & { currentCSSZoom: number }).currentCSSZoom);
+    const zoomTo = async (presses: number) => { await page.keyboard.press('ControlOrMeta+0'); for (let i = 0; i < presses; i++) await page.keyboard.press('ControlOrMeta+='); };
+    const before = await page.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap') as any;
+      const json = editor.getJSON();
+      const text = (words: string) => ({ type: 'paragraph', content: [{ type: 'text', text: words }] });
+      editor.commands.setContent({ type: 'doc', content: [text('Some words to read, in a line long enough to be broken when they are large.'),
+        { type: 'table', content: [{ type: 'tableRow', content: ['a', 'b'].map((words) => ({ type: 'tableCell', content: [text(words)] })) }] }, ...Array.from({ length: 30 }, (_, i) => text(`Line ${i}.`))] });
+      return json;
+    });
+    await page.locator('.tiptap p', { hasText: 'Line 9.' }).click();
+    const top = async () => (await page.locator('.tiptap p', { hasText: 'Line 9.' }).boundingBox())!.y;
+    const place = await top();
+    await zoomTo(5);
+    assert.deepEqual([await shown(), await size()], ['200%', 2]);
+    assert.ok(Math.abs(await top() - place) < 20, 'the line with the cursor stays where it was');
+    assert.ok(await page.evaluate(() => { const desk = document.querySelector('.desk')!; return desk.scrollWidth <= desk.clientWidth; }), 'the text is broken to fit');
+    await page.keyboard.press('ControlOrMeta+-');
+    assert.equal(await shown(), '175%');
+    await page.locator('.zoom button', { hasText: '+' }).click();
+    assert.equal(await shown(), '200%');
+    assert.ok(await page.evaluate(() => document.querySelector('.tiptap')!.contains(document.activeElement)), 'the cursor stays in the text');
+    await page.locator('.tiptap p', { hasText: 'Line 9.' }).hover();
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await page.waitForFunction(() => document.querySelector('.zoom')!.textContent!.includes('250%'));
+    // The edge of a column goes as far as the mouse, also after a drag at another size.
+    for (const presses of [0, 3, 5]) {
+      await zoomTo(presses);
+      const cell = page.locator('.tiptap td').first();
+      await cell.scrollIntoViewIfNeeded();
+      const { x, y, width } = (await cell.boundingBox())!;
+      await page.mouse.move(x + width - 30, y + 10);
+      await page.mouse.move(x + width - 2, y + 10);
+      await page.mouse.down();
+      await page.mouse.move(x + width - 32, y + 10, { steps: 3 });
+      await page.mouse.up();
+      const moved = width - (await cell.boundingBox())!.width;
+      assert.ok(Math.abs(moved - 30) < 4, `moved ${moved} of 30 at ${await shown()}`);
+    }
+    await page.locator('.zoom button', { hasText: '%' }).click();
+    assert.equal(await shown(), '100%');
+    await page.evaluate((json) => { (document.querySelector('.tiptap') as any).editor.commands.setContent(json); }, before);
+  });
   await step('LyX files dropped on the window: shortcuts and macros', async () => {
     const bind = String.raw`Format 5
 \bind "C-S-parenleft" "math-delim ( )"
@@ -267,6 +314,8 @@ await run(async () => {
 \bind "C-p" "command-sequence math-superscript; math-insert 2; escape"
 \bind "M-e l" "layout Lemma"
 \bind "C-7" "change-next"
+\bind "C-equal" "command-sequence math-insert \\stackrel{}{=}"
+\bind "M-equal" "buffer-zoom-in"
 \bind "M-e j" "command-sequence math-display; math-insert u=; escape; math-display; math-insert v="
 \bind "M-e k" "math-display"
 `;
@@ -277,7 +326,7 @@ await run(async () => {
       data.items.add(new File([two!], 'Macros.lyx'));
       document.querySelector('.tiptap')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
     }, [bind, macros]);
-    await page.locator('.toast', { hasText: '12 shortcuts from "user.bind" and 1 macro from "Macros.lyx"' }).waitFor();
+    await page.locator('.toast', { hasText: '14 shortcuts from "user.bind" and 1 macro from "Macros.lyx"' }).waitFor();
     const typed = async (...pressed: string[]) => {
       await page.locator('.tiptap').press(END);
       await page.keyboard.press('ControlOrMeta+m');
@@ -297,7 +346,14 @@ await run(async () => {
     const earlier = (await count()).length;
     assert.equal(await typed('Alt+KeyE', 'KeyK', '+', '1'), 'a+b+1');
     assert.equal(await typed('Alt+KeyE', 'KeyJ'), 'v=');
-    assert.deepEqual((await count()).slice(earlier), ['a+b+1', 'a+b', 'u=', 'v=']);
+    // The user's own meaning of a key comes before Kern's.
+    const zoom = () => page.locator('.zoom').innerText().then((text) => /\d+%/.exec(text)![0]);
+    assert.equal(await typed('Alt+Equal', '+', '1'), 'a+b+1');
+    assert.equal(await zoom(), '110%');
+    await page.keyboard.press('ControlOrMeta+0');
+    assert.match(await typed('ControlOrMeta+Equal'), /stackrel/);
+    assert.equal(await zoom(), '100%');
+    assert.deepEqual((await count()).slice(earlier), ['a+b+1', 'a+b', 'u=', 'v=', 'a+b+1', ...(await count()).slice(-1)]);
     assert.equal(await typed('ControlOrMeta+Shift+Digit9', 'x'), 'a+b\\left(x\\right)');
     assert.equal(await typed('ControlOrMeta+BracketLeft', 'x'), 'a+b\\left[x\\right]');
     assert.equal(await typed('ControlOrMeta+Shift+Comma', 'x'), 'a+b\\left\\langle x\\right\\rangle');
@@ -321,7 +377,7 @@ await run(async () => {
     await page.keyboard.press('Enter');
     await status(page, /page/);
     await menu(page, 'File', 'LyX shortcuts');
-    await page.locator('dialog', { hasText: '10 of 12 shortcuts work here' }).waitFor();
+    await page.locator('dialog', { hasText: '12 of 14 shortcuts work here' }).waitFor();
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-lyx.png') });
     await page.locator('dialog.lyx li', { hasText: 'user.bind' }).locator('button').click();
     await page.waitForFunction(() => document.querySelectorAll('dialog.lyx li').length === 1);

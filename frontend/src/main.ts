@@ -25,6 +25,7 @@ import { createMathBar } from './ui/math-bar.ts';
 import { CHORDS } from './ui/math-keys.ts';
 import { createPreview } from './ui/preview.ts';
 import { createMenu, createToolbar, insertGroups } from './ui/toolbar.ts';
+import { createZoom } from './ui/zoom.ts';
 
 MathfieldElement.fontsDirectory = null; // loaded by fonts.css
 MathfieldElement.soundsDirectory = null;
@@ -125,6 +126,7 @@ const showHelp = () => void openDialog('Shortcuts', (close) => [h('p', {}, 'Used
   h('button', { type: 'button', onclick: () => { close(null); lyxFiles.show(); } }, 'Add your LyX files…')), h('table', { class: 'help' }, ...[
   ...allActions.filter((action) => action.shortcut).map(({ label, shortcut }) => [label, shortcutText(shortcut)]),
   ...Object.values(VIEWS).map(([label, key]) => [`View: ${label.toLowerCase()}`, key]),
+  ['Larger, smaller, normal size', ['+', '−', '0'].map((key) => `${shortcutText('Mod')}+${key}`).join('   ')], ['Larger or smaller with the mouse', `${shortcutText('Mod')}+wheel`],
   ...Object.entries(CHORDS).map(([code, [label]]) => [`In a formula: ${label.toLowerCase()}`, `Alt+M  ${code.replace(/^(Key|Digit)/, '').replace('Minus', '-')}`]),
   ['In a formula: Greek letter', 'Alt+M  G  a'], ['In a formula: leave this part', 'Space'],
   ['In a formula: put a command around the selection', '\\overbrace  Space'], ['Select this part, then the one around it', shortcutText('Mod-a')],
@@ -182,7 +184,8 @@ function setColours(theme: string, pages: string) {
 }
 setColours(localStorage.getItem('theme') === 'light' ? 'light' : 'dark', localStorage.getItem('dark-pages') === 'light' ? 'light' : 'dark');
 
-const main = h('main', {}, h('section', { class: 'desk' }, paper), preview.element);
+const desk = h('section', { class: 'desk' }, paper);
+const main = h('main', {}, desk, preview.element);
 document.querySelector('#app')!.append(
   h('header', { class: 'top' },
     h('img', { src: '/logo.png', alt: '' }), h('strong', {}, APP_NAME),
@@ -190,7 +193,7 @@ document.querySelector('#app')!.append(
     h('button', { type: 'button', onclick: () => void editSettings() }, 'Document'),
     h('button', { type: 'button', onclick: () => void editBibliography() }, 'Bibliography'),
     h('button', { type: 'button', onclick: showHelp }, 'Shortcuts'),
-    title, preview.status, pagesButton, themeButton, viewButton, h('div', { class: 'views', role: 'group', 'aria-label': 'View' }, ...viewButtons)),
+    title, preview.status, pagesButton, themeButton, viewButton, createZoom(editor.view, desk, preview.element), h('div', { class: 'views', role: 'group', 'aria-label': 'View' }, ...viewButtons)),
   createToolbar(editor), createMathBar(), createInspector(editor), main);
 applySettings();
 showTitle();

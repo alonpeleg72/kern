@@ -13,6 +13,7 @@ import { blockAttr, setBlock } from '../features/text.ts';
 import { promptForm, toast } from './dialog.ts';
 import { activeField } from './math-bar.ts';
 import { isKnown, partsOf, startFont } from './math-keys.ts';
+import { lyxZoom } from './zoom.ts';
 
 /** By LyX's numbers. */
 const COLOURS = ['', 'black', 'white', 'blue', 'brown', 'cyan', 'darkgray', 'gray', 'green', 'lightgray', 'lime', 'magenta', 'olive', 'orange', 'pink', 'purple', 'red', 'teal', 'violet', 'yellow'];
@@ -136,6 +137,7 @@ function inText(step: string, { editor, actions }: Where): (() => unknown) | und
 const IN_FORMULA = /^(math-insert|math-delim|math-display|math-mode|math-superscript|math-subscript|math-matrix|math-mutate|math-space|math-template|kern-.*)$/;
 /** Whether Kern has something for every step of a shortcut. */
 export const isSupported = (command: string, where: Where): boolean => {
+  if (lyxZoom(command)) return true;
   const steps = stepsOf(command);
   // Breaking a line inside a bracket: too far from how formulas are edited here.
   if (/newline-insert[\s\S]*char-forward-select/.test(command)) return false;
@@ -159,6 +161,8 @@ const nextFrame = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 const until = async (test: () => boolean) => { for (let i = 0; i < 60 && !test(); i++) await new Promise((resolve) => { setTimeout(resolve, 10); }); return test(); };
 
 export async function runLyx(command: string, where: Where): Promise<void> {
+  const zoom = lyxZoom(command);
+  if (zoom) { zoom(); return; } // the cursor stays where it is
   const { editor } = where;
   const missing = missingCommands(command);
   if (missing.length) { toast(`${missing.join(', ')} is not defined. Add the LyX file with your macros, or define it in Document › LaTeX preamble.`, 'error'); return; }

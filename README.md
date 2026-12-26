@@ -61,6 +61,7 @@ npm run dist        # make the installer
 | 1.0 | 30 languages, detected; LyX shortcut and macro files; commands without a backslash, accepted with Tab | `core/languages.ts`, `core/lyx-files.ts`, `core/words.ts`, `ui/` |
 | 1.1 | Three ways to show the name of a theorem or proof | `environments.ts` |
 | 1.2 | Commands go around the selection; Ctrl+A selects zone by zone | `ui/math-keys.ts`, `ui/select-zone.ts` |
+| 1.3 | Zoom | `ui/zoom.ts` |
 
 ## Naming a theorem or proof
 
@@ -83,6 +84,10 @@ choose not to keep goes to the recycle bin.
 
 **Editor** (F7), **Side by side** (F8) or **Pages** (F9), at the top right. **Typst source** shows the code Kern generates in
 place of the pages.
+
+**Zoom** with Ctrl and + or −, Ctrl and the wheel, or the buttons at the top right; Ctrl+0 goes back to 100%. It makes the
+text and the pages larger, from 50% to 400%, and is remembered. The text is broken to fit, and the document does not change.
+LyX's `buffer-zoom-in` and `buffer-zoom-out` work too, and if your LyX file uses Ctrl+= for something else, that comes first.
 
 ## Dark, from the start
 
