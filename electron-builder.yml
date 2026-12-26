@@ -12,4 +12,5 @@ win: { target: nsis, icon: build/icon.ico }
 nsis: { oneClick: true, perMachine: false, artifactName: 'Kern-Setup-${version}.${ext}', deleteAppDataOnUninstall: false }
 # Signed without a certificate: Apple's processors refuse apps with no signature at all.
 mac: { target: dmg, identity: '-', hardenedRuntime: false, icon: build/icon.png, category: public.app-category.productivity }
+dmg: { artifactName: '${productName}-${version}-${arch}.${ext}' } # arm64: Apple processors, x64: Intel
 linux: { target: AppImage, icon: build/icon.png, category: Office }

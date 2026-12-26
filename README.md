@@ -174,8 +174,9 @@ They work at once, in every document. The same dialog lists every shortcut, and 
 ## macOS and Linux
 
 `.github/workflows/build.yml` tests Kern and makes installers for Windows, macOS and Linux (Actions > Build > Run
-workflow). All three pass the same tests, also as packaged apps. The macOS app is for Apple
-processors (M1 and later) and has no Apple certificate, so macOS asks for confirmation in System Settings > Privacy & Security.
+workflow). All pass the same tests, also as packaged apps. For macOS 13 and later there are two: `arm64` for Apple
+processors (M1 and later) and `x64` for Intel. They have no Apple certificate, so macOS asks for confirmation in System
+Settings > Privacy & Security.
 
 ## Bundled work of others
 
