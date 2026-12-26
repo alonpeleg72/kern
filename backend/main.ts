@@ -174,9 +174,9 @@ handle('discard-recoveries', (files: string[]) => recovery.discard(files.filter(
 const defaultsFile = join(app.getPath('userData'), 'defaults.json');
 handle('defaults', async (): Promise<Defaults> => {
   const saved = existsSync(defaultsFile) ? JSON.parse(await readFile(defaultsFile, 'utf8')) as Partial<Defaults> : {};
-  return { id: randomUUID(), preamble: '', settings: {}, ...saved };
+  return { id: randomUUID(), preamble: '', files: [], settings: {}, ...saved };
 });
-handle('set-defaults', async ({ id, preamble, settings }: Defaults) => void await writeSafely(defaultsFile, JSON.stringify({ id, preamble, settings }, null, 1)));
+handle('set-defaults', async ({ id, preamble, files, settings }: Defaults) => void await writeSafely(defaultsFile, JSON.stringify({ id, preamble, files, settings }, null, 1)));
 handle('show-recovery', () => {
   if (!recovery.current) return false;
   shell.showItemInFolder(recovery.current);

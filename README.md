@@ -58,6 +58,7 @@ npm run dist        # make the installer
 | | Quotes, footnotes, bibliography, cross-references | `layout.ts`, `references.ts` |
 | 0.5 | Desktop app, offline drawing, Hebrew italics | `backend/`, `assets/` |
 | 0.6 | English without switching; all of LaTeX; opening `.typ`; more Typst packages; recovery files; views; dark theme | `core/`, `backend/latex/`, `assets/` |
+| 1.0 | 30 languages, detected; LyX shortcut and macro files; commands without a backslash, accepted with Tab | `core/languages.ts`, `core/lyx-files.ts`, `core/words.ts`, `ui/` |
 
 ## Unsaved work is safe
 
@@ -84,10 +85,17 @@ turned around, photos keep their colours, and SVG images, being mostly plots and
 
 ## Formulas
 
-They are typed as in LyX. `\sqrt` and Space makes a root and goes into it; Space again leaves it. The part you are in is
-framed and the parts around it have corner marks; empty parts are boxes. Tab goes to the next part, Enter leaves the
-formula. **Alt+M** and a letter inserts a structure (F fraction, S root, R n-th root, U sum, I integral, G and a letter for
-Greek); **Shortcuts** lists them all.
+They are typed as in LyX, but the `\` can be left out: type a name and press **Tab**. `sqrt` and Tab makes a root and goes
+into it; Space leaves it. The part you are in is framed and the parts around it have corner marks; empty parts are boxes.
+Tab goes to the next part, Enter leaves the formula. **Alt+M** and a letter inserts a structure (F fraction, S root, R n-th
+root, U sum, I integral, G and a letter for Greek); **Shortcuts** lists them all.
+
+- LaTeX's names work (`alpha`, `subseteq`, `leq`), Typst's (`subset.eq`, `arrow.r`, `RR`), and your own macros. A small
+  preview shows what the word will be.
+- Only Tab converts. Whatever else you press, `pi` stays *p* times *i*. In a fraction, where Tab would also go to the next
+  part, the arrow keys go there without converting.
+- Backspace or Ctrl+Z right after a conversion brings the letters back.
+- `\sqrt` and Space still works.
 
 ## Your preamble and defaults, everywhere
 
@@ -117,9 +125,24 @@ formula:
 
 ## Languages
 
-There is no language to switch. A document is English or Hebrew according to what is written in it, and so is every
-paragraph, theorem, table, box and algorithm by its own first letter: an English theorem in a Hebrew document says
-"Theorem" and runs from left to right. **Document settings** can fix the language instead.
+There is no language to switch. Kern knows 30: Arabic, Bulgarian, Chinese, Croatian, Czech, Danish, Dutch, English,
+Finnish, French, German, Greek, Hebrew, Hungarian, Indonesian, Italian, Japanese, Korean, Norwegian, Persian, Polish,
+Portuguese, Romanian, Russian, Slovak, Spanish, Swedish, Turkish, Ukrainian and Vietnamese. A document is in the one
+it is written in; that decides its direction and what theorems, the contents and figures are called. A paragraph,
+theorem, table, box or algorithm in another alphabet has its own: an English theorem in a Hebrew document says
+"Theorem" and runs from left to right. Languages with the same letters are told apart by their short words, which takes a
+sentence or so; **Document** can fix the language instead.
+
+Fonts for Hebrew come with Kern. Arabic, Persian, Chinese, Japanese and Korean use those of the computer.
+
+## LyX shortcuts and macros
+
+Drop your LyX files on the window, or use **File › LyX shortcuts and macros…**:
+
+- `user.bind`, your shortcuts (in LyX's own folder, under `bind`; on Windows `%APPDATA%\LyX2.x\bind`),
+- any `.lyx` document with macros in it, or a `.module`, `.sty` or `.tex` file with `\newcommand`s.
+
+They work at once, in every document. The same dialog lists every shortcut, and those Kern cannot do with the reason.
 
 ## Typst files
 

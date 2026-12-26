@@ -6,6 +6,8 @@ import { pickGridSize } from './grid-picker.ts';
 let active: MathfieldElement | null = null;
 const listeners = new Set<(field: MathfieldElement | null) => void>();
 
+export const activeField = () => active;
+
 /** Pass `leaving` when a field loses focus, so that it cannot clear its successor. */
 export function setActiveField(field: MathfieldElement | null, leaving?: MathfieldElement) {
   if (!field && active !== leaving) return;
@@ -49,7 +51,7 @@ export function createMathBar(): HTMLElement {
     })),
     button('▦ Matrix', 'Matrix…', () => void insertMatrix()),
     ...TABLE_COMMANDS.map(([icon, title, command]) => button(icon, title, () => active?.executeCommand(command))),
-    h('small', {}, 'Type \\ for anything, e.g. \\sqrt, then Space. Space leaves this part, Enter the formula.'));
+    h('small', {}, 'Type a name, e.g. sqrt or alpha, then Tab. Space leaves this part, Enter the formula.'));
   listeners.add((field) => { bar.hidden = !field; });
   return bar;
 }

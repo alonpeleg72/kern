@@ -2,6 +2,15 @@
 
 #let _leading(factor) = 1.35em * factor - 0.7em
 
+// For letters the chosen font lacks: what Windows, macOS and Linux have. The same character looks different in Chinese and Japanese.
+#let _fonts(lang) = {
+  let chinese = ("SimSun", "Songti SC", "Noto Serif CJK SC")
+  let japanese = ("Yu Mincho", "MS Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP")
+  let korean = ("Batang", "AppleMyungjo", "Malgun Gothic", "Noto Serif CJK KR")
+  let arabic = ("Amiri", "Times New Roman", "Geeza Pro", "Noto Naskh Arabic", "DejaVu Sans")
+  arabic + if lang == "ja" { japanese + chinese + korean } else if lang == "ko" { korean + chinese + japanese } else { chinese + japanese + korean }
+}
+
 #let kern(
   lang: "he", paper: "a4", margin: 2.5cm, columns: 1, page-fill: none,
   font: "New Computer Modern", hebrew-font: "David Libre", size: 12pt, justify: false,
@@ -12,8 +21,8 @@
   let hebrew = regex("[\u{0590}-\u{05FF}\u{FB1D}-\u{FB4F}]")
   set page(paper: paper, margin: margin, columns: columns, fill: page-fill, numbering: page-numbering)
   set text(
-    font: ((name: hebrew-font, covers: hebrew), font, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"),
-    size: size, lang: lang, dir: if lang == "he" { rtl } else { ltr },
+    font: ((name: hebrew-font, covers: hebrew), font, .._fonts(lang), "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"),
+    size: size, lang: lang, dir: if lang in ("he", "ar", "fa") { rtl } else { ltr },
   )
   set par(
     justify: justify, leading: _leading(line-spacing), spacing: paragraph-spacing,
@@ -42,8 +51,8 @@
 }
 
 // Wraps a paragraph, heading or list that differs from the document defaults.
-#let para(dir: none, align: none, indent: 0, spacing: none, fill: none, body) = {
-  set text(dir: dir, lang: if dir == rtl { "he" } else { "en" }) if dir != none
+#let para(dir: none, lang: auto, align: none, indent: 0, spacing: none, fill: none, body) = {
+  set text(dir: dir, lang: if lang != auto { lang } else if dir == rtl { "he" } else { "en" }) if dir != none
   set par(leading: _leading(spacing)) if spacing != none
   set par(justify: true) if align == "justify"
   set std.align(if align in (none, "justify") { start } else { align })

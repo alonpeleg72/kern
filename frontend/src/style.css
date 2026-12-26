@@ -119,6 +119,11 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
   var(--corner) 0 0 / 7px 2px, var(--corner) 0 0 / 2px 7px, var(--corner) 100% 0 / 7px 2px, var(--corner) 100% 0 / 2px 7px,
   var(--corner) 0 100% / 7px 2px, var(--corner) 0 100% / 2px 7px, var(--corner) 100% 100% / 7px 2px, var(--corner) 100% 100% / 2px 7px;
   background-repeat: no-repeat; }
+/* What the word being typed would become (ui/math-keys.ts). In the colours of paper: dark pages are inverted as a whole. */
+.math-hint { position: absolute; top: calc(100% + 3px); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; pointer-events: none;
+  background: #fff; color: #333; border: 1px solid #bbb; box-shadow: 0 2px 6px #0002; font-size: 15px; line-height: 1; direction: ltr; }
+.math-hint[hidden] { display: none; }
+.math-hint kbd { font-size: 11px; opacity: .6; }
 .math-marks .here { outline: 1px dashed var(--here); outline-offset: -1px; background-color: #d6008f14; }
 .tiptap .math-block math-field { font-size: 1.15em; padding: 4px 12px; min-width: 6em; }
 .tiptap math-field:focus-within { --contains-highlight-color: var(--here); outline: none; border-color: var(--accent); background: #fff; }
@@ -133,11 +138,8 @@ math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { displ
 .environment.italic { font-style: italic; }
 .environment.numbered { counter-increment: env; }
 .environment::before { display: block; font-weight: bold; font-style: normal; }
-.environment::before { content: attr(data-en) attr(data-suffix) "."; }
-.environment.numbered::before { content: attr(data-en) " " counter(env) attr(data-suffix) "."; }
-/* By attribute: Chromium does not update ::before when :dir() changes. */
-.environment[dir=rtl]::before, [dir=rtl] > .environment:not([dir])::before { content: attr(data-he) attr(data-suffix) "."; }
-.environment.numbered[dir=rtl]::before, [dir=rtl] > .environment.numbered:not([dir])::before { content: attr(data-he) " " counter(env) attr(data-suffix) "."; }
+.environment::before { content: attr(data-name) attr(data-suffix) "."; }
+.environment.numbered::before { content: attr(data-name) " " counter(env) attr(data-suffix) "."; }
 .tiptap pre { font: .88em/1.5 Consolas, monospace; margin: 0; padding: .7em 1em; border: 1px solid var(--line); border-radius: 5px; white-space: pre-wrap; tab-size: 4; }
 .tiptap pre[data-heading]::before { content: attr(data-heading); display: block; font-weight: bold; border-bottom: 1px solid var(--line); margin-bottom: .4em; }
 .tiptap pre.algorithm { border-width: 2px 0; border-color: #444; border-radius: 0; }
@@ -204,6 +206,15 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 
 .canvas [data-index] polyline { pointer-events: stroke; }
 .grid-line { pointer-events: none; stroke: #e6e6ee; stroke-width: .02; }
 .help td { padding: 3px 14px 3px 0; }
+dialog.lyx { width: 760px; }
+.lyx .files { list-style: none; padding: 0; }
+.lyx .files li { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+.lyx .files button { margin-inline-start: auto; }
+.lyx input[type=search] { width: 100%; margin-bottom: 10px; }
+.lyx kbd { white-space: nowrap; }
+.lyx code { overflow-wrap: anywhere; font-size: 12px; }
+.lyx small { display: block; color: var(--muted); }
+.lyx .lacking code { opacity: .6; }
 .toast { border: 1px solid #ffffff2b; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #24242e; color: #fff; padding: 9px 18px; border-radius: 8px; z-index: 99; }
 .toast.error { background: #c92a2a; bottom: 80px; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } .tiptap { padding: 24px; } }

@@ -79,6 +79,8 @@ export interface Defaults {
   id: string;
   /** LaTeX used in every document. */
   preamble: string;
+  /** Files made for LyX that the user added: shortcuts and macros. Later ones count over earlier ones. */
+  files: { name: string; text: string }[];
   /** Settings new documents start with. */
   settings: Record<string, unknown>;
 }

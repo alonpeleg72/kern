@@ -36,7 +36,18 @@ function readOptional(text: string, at: number): { value: string; end: number } 
 
 export const withoutComments = (latex: string) => latex.replace(/(?<!\\)%.*$/gm, '');
 
+const parsed = new Map<string, Macros>();
+/** Do not change the result: it is remembered, as every formula asks for it. */
 export function parseMacros(preamble: string): Macros {
+  let macros = parsed.get(preamble);
+  if (!macros) {
+    if (parsed.size > 20) parsed.clear();
+    parsed.set(preamble, macros = readMacros(preamble));
+  }
+  return macros;
+}
+
+function readMacros(preamble: string): Macros {
   const macros: Macros = new Map();
   const text = withoutComments(preamble);
   for (const match of text.matchAll(/\\(newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator|def)(\*?)(?![A-Za-z])/g)) {

@@ -163,6 +163,112 @@ await run(async () => {
     assert.deepEqual(await formula(async () => { await command('\\text'); await keys.type('if so'); await keys.press('Enter'); await keys.type('y'); }), ['\\text{if so}y', '']);
     assert.deepEqual(await formula(async () => { await keys.press('Alt+m'); await keys.press('s'); await keys.press('Alt+m'); await keys.press('g'); await keys.press('a'); }), ['\\sqrt{\\alpha}', 'here']);
   });
+  await step('commands without a backslash', async () => {
+    const formula = async (typed: string, then: string[] = []) => {
+      await page.locator('.tiptap').press(END);
+      await page.keyboard.press('ControlOrMeta+m');
+      await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
+      for (const part of typed.split(/(\t)/)) await (part === '\t' ? page.keyboard.press('Tab') : page.keyboard.type(part));
+      for (const key of then) await page.keyboard.press(key);
+      await page.waitForTimeout(80);
+      const value = await page.evaluate(() => (document.activeElement as unknown as { value: string }).value);
+      await page.keyboard.press('Enter');
+      return value;
+    };
+    // \t is Tab, the only key that converts.
+    for (const [typed, expected] of Object.entries({
+      'x in\t RR\t': 'x\\in\\mathbb{R}', 'alpha\t^2': '\\alpha^2', 'a subset.eq\tb': 'a\\subseteq b', 'sqrt\tx+1 +y': '\\sqrt{x+1}+y',
+      'frac\ta\tb +c': '\\frac{a}{b}+c', 'bb\tR x': '\\mathbb{R}x', '(i pi\t)': '\\left(i\\pi\\right)', 'theta\t/2': '\\frac{\\theta}{2}', 'e^pi\t +1': 'e^{\\pi}+1',
+      'e^pi +1': 'e^{pi}+1', 'e^alpha +1': 'e^{alpha}+1', 'alpha^2': 'alpha^2', 'sqrt(x)': 'sqrt\\left(x\\right)', 'pi/2': '\\frac{pi}{2}', 'in ': 'in',
+      'pin\t': 'pin', 'x->0': 'x\\to0', '\\sqrt x': '\\sqrt{x}',
+    })) assert.equal(await formula(typed), expected, typed);
+    for (const key of ['Backspace', 'ControlOrMeta+z']) {
+      assert.equal(await formula('a+pi\t', [key]), 'a+pi');
+      assert.equal(await formula('a+pi\t', [key, 'Tab', '+']), 'a+pi+');
+    }
+    // Leaving the formula converts nothing either.
+    await formula('a+beta');
+    assert.equal(await page.locator('.tiptap math-field').last().evaluate((field) => (field as unknown as { value: string }).value), 'a+beta');
+    await page.locator('.tiptap').press(END);
+    await page.keyboard.press('ControlOrMeta+m');
+    await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
+    await page.keyboard.type('subset');
+    await page.locator('.math-hint:visible img').waitFor();
+    await page.keyboard.press('Enter');
+    await page.locator('.math-hint:visible').waitFor({ state: 'detached' });
+  });
+  await step('LyX files dropped on the window: shortcuts and macros', async () => {
+    const bind = String.raw`Format 5
+\bind "C-S-parenleft" "math-delim ( )"
+\bind "C-bracketleft" "math-delim [ ]"
+\bind "C-S-less" "math-insert \\left\\langle \\right\\rangle"
+\bind "M-i r" "math-insert \\ownReal"
+\bind "M-i n" "math-insert \\nowhere"
+\bind "M-m u" "command-sequence math-insert \\sum; math-superscript; cell-backward; math-subscript;"
+\bind "M-d f" "command-sequence word-left-select; math-insert \\frac; cell-forward"
+\bind "C-p" "command-sequence math-superscript; math-insert 2; escape"
+\bind "M-e l" "layout Lemma"
+\bind "C-7" "change-next"
+\bind "M-e j" "command-sequence math-display; math-insert u=; escape; math-display; math-insert v="
+\bind "M-e k" "math-display"
+`;
+    const macros = '#LyX 2.3 created this file.\n\\begin_document\n\\begin_inset FormulaMacro\n\\newcommand{\\ownReal}{\\mathbb{R}}\n{\\mathbb{R}}\n\\end_inset\n';
+    await page.evaluate(([one, two]) => {
+      const data = new DataTransfer();
+      data.items.add(new File([one!], 'user.bind'));
+      data.items.add(new File([two!], 'Macros.lyx'));
+      document.querySelector('.tiptap')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    }, [bind, macros]);
+    await page.locator('.toast', { hasText: '12 shortcuts from "user.bind" and 1 macro from "Macros.lyx"' }).waitFor();
+    const typed = async (...pressed: string[]) => {
+      await page.locator('.tiptap').press(END);
+      await page.keyboard.press('ControlOrMeta+m');
+      await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
+      await page.keyboard.type('a+b');
+      for (const key of pressed) {
+        await (key.length > 1 ? page.keyboard.press(key) : page.keyboard.type(key));
+        await page.waitForFunction(() => !document.body.dataset.running);
+      }
+      await page.waitForTimeout(100);
+      const value = await page.evaluate(() => (document.activeElement as unknown as { value: string }).value);
+      await page.keyboard.press('Enter');
+      return value;
+    };
+    // Another formula never takes the place of the one before it.
+    const count = () => page.locator('.tiptap math-field').evaluateAll((all) => all.map((field) => (field as unknown as { value: string }).value));
+    const earlier = (await count()).length;
+    assert.equal(await typed('Alt+KeyE', 'KeyK', '+', '1'), 'a+b+1');
+    assert.equal(await typed('Alt+KeyE', 'KeyJ'), 'v=');
+    assert.deepEqual((await count()).slice(earlier), ['a+b+1', 'a+b', 'u=', 'v=']);
+    assert.equal(await typed('ControlOrMeta+Shift+Digit9', 'x'), 'a+b\\left(x\\right)');
+    assert.equal(await typed('ControlOrMeta+BracketLeft', 'x'), 'a+b\\left[x\\right]');
+    assert.equal(await typed('ControlOrMeta+Shift+Comma', 'x'), 'a+b\\left\\langle x\\right\\rangle');
+    assert.equal(await typed('Alt+KeyI', 'KeyR'), 'a+b\\ownReal');
+    assert.equal(await typed('Alt+KeyM', 'KeyU', 'n'), 'a+b\\sum_{n}^{\\placeholder{}}');
+    assert.equal(await typed('Alt+KeyD', 'KeyF', 'c'), 'a+\\frac{b}{c}');
+    assert.equal(await typed('ControlOrMeta+KeyP', '+'), 'a+b^2+');
+    // What the file says nothing about stays as it was.
+    assert.equal(await typed('Alt+KeyM', 'KeyS', 'x'), 'a+b\\sqrt{x}');
+    assert.equal(await typed('Alt+KeyI', 'KeyN'), 'a+b');
+    await page.locator('.toast', { hasText: '\\nowhere is not defined' }).waitFor();
+    // In the text, a shortcut for a formula opens one, and others do what they say.
+    await page.locator('.tiptap').press(END);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Alt+KeyE');
+    await page.keyboard.press('KeyL');
+    await page.waitForFunction(() => !document.body.dataset.running && !!document.querySelector('.environment[data-kind*=lemma]'));
+    await page.keyboard.press('Alt+KeyI');
+    await page.keyboard.press('KeyR');
+    await page.waitForFunction(() => (document.activeElement as unknown as { value?: string }).value === '\\ownReal');
+    await page.keyboard.press('Enter');
+    await status(page, /page/);
+    await menu(page, 'File', 'LyX shortcuts');
+    await page.locator('dialog', { hasText: '10 of 12 shortcuts work here' }).waitFor();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-lyx.png') });
+    await page.locator('dialog.lyx li', { hasText: 'user.bind' }).locator('button').click();
+    await page.waitForFunction(() => document.querySelectorAll('dialog.lyx li').length === 1);
+    await page.keyboard.press('Escape');
+  });
   await step('English from the first letter', async () => {
     await answerDialogs(app, { box: 1 });
     await menu(page, 'File', 'New');
@@ -182,6 +288,21 @@ await run(async () => {
     assert.match(await page.locator('.environment').evaluate((e) => getComputedStyle(e, '::before').content), /Theorem/);
     await page.waitForFunction(() => /\[Theorem\]/.test(document.querySelector('.source')!.textContent!));
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-en.png') });
+    // The same in other languages, by what is written.
+    const heading = () => page.locator('.environment').evaluate((e) => getComputedStyle(e, '::before').content);
+    for (const [sentence, name, dir] of [['Tout groupe a un élément neutre, et il est unique dans le groupe', 'Théorème', 'ltr'], ['كل زمرة لها عنصر محايد وحيد', 'مبرهنة', 'rtl'], ['すべての群には単位元がただ一つ存在する', '定理', 'ltr']] as const) {
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      if (await page.locator('.environment').count() === 0) await page.keyboard.press('Alt+1');
+      await page.keyboard.insertText(sentence);
+      await page.waitForFunction((wanted) => document.querySelector('.source')!.textContent!.includes(`[${wanted}]`), name);
+      assert.ok((await heading()).includes(name));
+      assert.equal(await page.locator('.paper').getAttribute('dir'), dir);
+      if (process.env.SHOT) { await status(page, /page/); await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT.replace('.png', `-${name}.png`) }); }
+    }
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Hello world.');
+    await page.waitForFunction(() => document.querySelector('.source')!.textContent!.includes('Hello world'));
   });
   await step('export a Typst file, and open it again', async () => {
     const typ = join(folder, 'paper.typ');

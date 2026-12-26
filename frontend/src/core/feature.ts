@@ -21,6 +21,8 @@ export interface Context {
   macros: Macros;
   /** Text direction at this point of the document. */
   dir: Direction;
+  /** And its language, such as "en". */
+  lang: string;
   inline(nodes?: DocNode[]): string;
   blocks(nodes?: DocNode[]): string;
   withDir<T>(dir: Direction, run: () => T): T;

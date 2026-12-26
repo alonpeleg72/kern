@@ -1,4 +1,5 @@
 // Document-wide settings. The Document dialog is generated from SETTING_FIELDS.
+import { LANGUAGES } from './languages.ts';
 import type { Assets } from '../../../shared/app.ts';
 import type { Field } from './feature.ts';
 
@@ -14,7 +15,7 @@ export const SETTING_FIELDS = {
     { key: 'title', label: 'Title', type: 'text', default: '' },
     { key: 'author', label: 'Author', type: 'text', default: '' },
     { key: 'date', label: 'Date', type: 'text', default: '' },
-    { key: 'lang', label: 'Main language', type: 'select', default: 'auto', options: [['auto', 'Automatic, from the text'], ['en', 'English (left to right)'], ['he', 'Hebrew (right to left)']] },
+    { key: 'lang', label: 'Main language', type: 'select', default: 'auto', options: [['auto', 'Automatic, from the text'], ...Object.entries(LANGUAGES).map(([code, { name }]) => [code, name] as const)] },
   ],
   Page: [
     { key: 'paper', label: 'Paper', type: 'select', default: 'a4', options: [['a4', 'A4'], ['a5', 'A5'], ['us-letter', 'US Letter']] },
@@ -45,7 +46,7 @@ export const SETTING_FIELDS = {
 } as const satisfies Record<string, readonly Field[]>;
 
 export interface Settings {
-  title: string; author: string; date: string; lang: 'auto' | 'he' | 'en';
+  title: string; author: string; date: string; /** 'auto' or one of LANGUAGES. */ lang: string;
   paper: string; margin: number; columns: number; pageFill: string;
   font: string; hebrewFont: string; fontSize: number; justify: boolean;
   lineSpacing: number; paragraphSpacing: number; firstLineIndent: number;
@@ -58,7 +59,7 @@ export interface Settings {
 }
 
 /** Settings with the language decided. */
-export type DocumentSettings = Settings & { lang: 'he' | 'en' };
+export type DocumentSettings = Settings;
 
 export function defaultSettings(): Settings {
   const fields: Field[] = Object.values(SETTING_FIELDS).flat();

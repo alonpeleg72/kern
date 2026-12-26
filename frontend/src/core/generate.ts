@@ -1,12 +1,13 @@
 // Editor document -> Typst source. The per-node rules live in ../features.
 import type { Assets } from '../../../shared/app.ts';
 import type { Context, Direction, DocNode, Feature } from './feature.ts';
+import { detectLanguage, languageDirection, languageOf } from './languages.ts';
 import { parseMacros } from './macros.ts';
 import { math } from './math.ts';
 import { latexPicture } from './pictures.ts';
 import prelude from './prelude.typ?raw';
 import { textWidth, type DocumentSettings, type Settings } from './settings.ts';
-import { cleanLabel, color, countLetters, detectDirection, escapeText, joinInline, num, str } from './typst.ts';
+import { cleanLabel, color, escapeText, joinInline, num, str } from './typst.ts';
 
 export interface Generated {
   source: string;
@@ -23,17 +24,14 @@ const IMAGE_TYPES: Record<string, string> = {
 const CODE = new Set(['codeBlock', 'rawTypst', 'latex']);
 
 /** The language most of the document is in. */
-export function documentLanguage(doc: DocNode, settings: Pick<Settings, 'lang' | 'title'>): 'he' | 'en' {
+export function documentLanguage(doc: DocNode, settings: Pick<Settings, 'lang' | 'title'>): string {
   if (settings.lang !== 'auto') return settings.lang;
-  let { hebrew, latin } = countLetters(settings.title);
+  const found = [settings.title];
   walk(doc, (node) => {
     if (CODE.has(node.type)) return;
-    const found = countLetters(node.type === 'algorithm' ? '' : (node.content ?? []).map((child) => child.text ?? '').join(''));
-    hebrew += found.hebrew;
-    latin += found.latin;
+    if (node.type !== 'algorithm') found.push((node.content ?? []).map((child) => child.text ?? '').join(''));
   });
-  // Hebrew texts are full of foreign names and terms; English ones hardly ever quote Hebrew at length.
-  return hebrew > latin / 2 ? 'he' : 'en';
+  return detectLanguage(found.join('\n'));
 }
 
 export function generate(doc: DocNode, given: Settings, features: readonly Feature[]): Generated {
@@ -61,7 +59,8 @@ export function generate(doc: DocNode, given: Settings, features: readonly Featu
   const ctx: Context = {
     settings,
     macros: parseMacros(settings.latexPreamble),
-    dir: settings.lang === 'he' ? 'rtl' : 'ltr',
+    dir: languageDirection(settings.lang),
+    lang: settings.lang,
     inline: (nodes = []) => joinInline(nodes.map(renderNode)),
     blocks: (nodes = []) => nodes.map(renderNode).join('\n\n'),
     withDir<T>(dir: Direction, run: () => T) {
@@ -70,9 +69,13 @@ export function generate(doc: DocNode, given: Settings, features: readonly Featu
       try { return run(); } finally { ctx.dir = before; }
     },
     directed(text, write) {
-      const dir = detectDirection(text) ?? ctx.dir;
-      if (dir === ctx.dir) return write();
-      return `#[#set text(dir: ${dir}, lang: "${dir === 'rtl' ? 'he' : 'en'}")\n${ctx.withDir(dir, write)}\n]`;
+      const before = ctx.lang;
+      // What was turned by hand has no language of its own.
+      const lang = languageOf(text, languageDirection(before) === ctx.dir ? before : ctx.dir === 'rtl' ? 'he' : 'en');
+      const dir = languageDirection(lang);
+      if (lang === before && dir === ctx.dir) return write();
+      ctx.lang = lang;
+      try { return `#[#set text(dir: ${dir}, lang: "${lang}")\n${ctx.withDir(dir, write)}\n]`; } finally { ctx.lang = before; }
     },
     rich: (text) => joinInline(text.split(/(\$[^$]+\$)/).filter(Boolean).map((part) =>
       (/^\$[^$]+\$$/.test(part) ? `$${math(part.slice(1, -1), ctx)}$` : escapeText(part)))),

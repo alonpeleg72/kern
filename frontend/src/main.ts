@@ -5,12 +5,14 @@ import { MathfieldElement } from 'mathlive';
 import 'mathlive/fonts.css';
 import { APP_NAME, type Defaults } from '../../shared/app.ts';
 import type { DocNode } from './core/feature.ts';
-import { documentLanguage, generate } from './core/generate.ts';
+import { generate } from './core/generate.ts';
 import { defaults, fullPreamble, loadDefaults, newSettings, pickDefaults } from './core/defaults.ts';
 import { SETTING_FIELDS, defaultSettings } from './core/settings.ts';
 import { onSettingsChange, state, updateSettings } from './core/state.ts';
+import { languageDirection } from './core/languages.ts';
 import { features } from './features/index.ts';
 import { editBibliography } from './features/references.ts';
+import { languageNow } from './features/text.ts';
 import './fonts.css';
 import './style.css';
 import { openDialog, promptForm, toast } from './ui/dialog.ts';
@@ -18,6 +20,7 @@ import { desktop } from './ui/desktop.ts';
 import { createDocuments } from './ui/documents.ts';
 import { h, shortcutText } from './ui/dom.ts';
 import { createInspector } from './ui/inspector.ts';
+import { createLyxFiles } from './ui/lyx-files.ts';
 import { createMathBar } from './ui/math-bar.ts';
 import { CHORDS } from './ui/math-keys.ts';
 import { createPreview } from './ui/preview.ts';
@@ -63,11 +66,12 @@ const showTitle = () => {
 const documents = createDocuments(editor, produce, showTitle);
 
 function applyLanguage() {
-  paper.dir = documentLanguage(editor.getJSON() as DocNode, state.settings) === 'he' ? 'rtl' : 'ltr';
+  paper.dir = languageDirection(languageNow(editor.state.doc));
 }
 function applySettings() {
   const { font, hebrewFont, fontSize, pageFill, headingNumbering, numberEquations } = state.settings;
   applyLanguage();
+  editor.view.dispatch(editor.state.tr); // theorems may have another name now
   // MathLive's text font is Computer Modern, like the default font, which only the compiler has.
   paper.style.setProperty('--font', `"${font}", KaTeX_Main, "${hebrewFont}"`);
   paper.style.setProperty('--size', `${fontSize}pt`);
@@ -108,7 +112,10 @@ async function saveDefaults(changes: Partial<Defaults>): Promise<boolean> {
     return false;
   }
 }
-const showHelp = () => void openDialog('Shortcuts', () => [h('table', { class: 'help' }, ...[
+// Macros are taught to formulas, and the pages are made anew, as after a change of the settings; the document itself did not change.
+const lyxFiles = createLyxFiles(editor, allActions, saveDefaults, () => { const { dirty } = state; updateSettings({}); state.dirty = dirty; showTitle(); });
+const showHelp = () => void openDialog('Shortcuts', (close) => [h('p', {}, 'Used to your own LyX shortcuts? ',
+  h('button', { type: 'button', onclick: () => { close(null); lyxFiles.show(); } }, 'Add your LyX files…')), h('table', { class: 'help' }, ...[
   ...allActions.filter((action) => action.shortcut).map(({ label, shortcut }) => [label, shortcutText(shortcut)]),
   ...Object.values(VIEWS).map(([label, key]) => [`View: ${label.toLowerCase()}`, key]),
   ...Object.entries(CHORDS).map(([code, [label]]) => [`In a formula: ${label.toLowerCase()}`, `Alt+M  ${code.replace(/^(Key|Digit)/, '').replace('Minus', '-')}`]),
@@ -171,7 +178,7 @@ const main = h('main', {}, h('section', { class: 'desk' }, paper), preview.eleme
 document.querySelector('#app')!.append(
   h('header', { class: 'top' },
     h('img', { src: '/logo.png', alt: '' }), h('strong', {}, APP_NAME),
-    createMenu('File', documents.menu, editor), createMenu('Insert', insertGroups(), editor),
+    createMenu('File', [...documents.menu, [{ label: 'LyX shortcuts and macros…', run: lyxFiles.show }]], editor), createMenu('Insert', insertGroups(), editor),
     h('button', { type: 'button', onclick: () => void editSettings() }, 'Document'),
     h('button', { type: 'button', onclick: () => void editBibliography() }, 'Bibliography'),
     h('button', { type: 'button', onclick: showHelp }, 'Shortcuts'),
@@ -183,4 +190,4 @@ const savedView = localStorage.getItem('view');
 setView(savedView && savedView in VIEWS ? savedView as View : 'both');
 desktop.ready();
 
-if (import.meta.env.DEV) Object.assign(window, { editor, produce });
+if (import.meta.env.DEV) Object.assign(window, { editor, produce, lyxFiles });

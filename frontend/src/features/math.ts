@@ -171,9 +171,13 @@ const BlockMath = Node.create({
   addNodeView: () => formulaView(true),
 });
 
-function insertFormula(editor: Editor, type: 'mathInline' | 'mathBlock') {
+/** The new formula holds `latex`, or else the selected text. */
+export function insertFormula(editor: Editor, type: 'mathInline' | 'mathBlock', latex?: string) {
+  // Never in place of a formula that is still selected, only after it.
+  const { selection } = editor.state;
+  if (selection instanceof NodeSelection && /^math/.test(selection.node.type.name)) editor.commands.setTextSelection(selection.to);
   const { from, to } = editor.state.selection;
-  const latex = editor.state.doc.textBetween(from, to, ' ');
+  latex ??= editor.state.doc.textBetween(from, to, ' ');
   editor.chain().focus().insertContent({ type, attrs: { latex } }).command(({ tr }) => {
     // Put the cursor into the new formula: it is the last one before the insertion's end.
     let found = -1;

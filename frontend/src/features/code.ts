@@ -3,6 +3,7 @@ import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { common, createLowlight } from 'lowlight';
 import { LABEL_FIELD, fieldAttributes, type Context, type Feature, type Field } from '../core/feature.ts';
+import { nameOf } from '../core/languages.ts';
 import { args, color, detectDirection, escapeText, fence, num, plainText, str } from '../core/typst.ts';
 
 const LANGUAGES = [['', 'Plain text'], ['python', 'Python'], ['c', 'C'], ['cpp', 'C++'], ['csharp', 'C#'], ['java', 'Java'], ['javascript', 'JavaScript'], ['typescript', 'TypeScript'], ['rust', 'Rust'], ['go', 'Go'], ['sql', 'SQL'], ['bash', 'Bash'], ['r', 'R'], ['xml', 'HTML / XML'], ['css', 'CSS'], ['json', 'JSON']] as const;
@@ -154,7 +155,7 @@ export const code: Feature = {
     algorithm(node, ctx) {
       const { title, numbered, numbers } = node.attrs ?? {};
       return ctx.directed(plainText(node).replace(/\$[^$]*\$/g, ''), () => `#algorithm(${args({
-        name: ctx.dir === 'rtl' ? '[אלגוריתם]' : '[Algorithm]',
+        name: `[${nameOf('algorithm', ctx.lang)}]`,
         title: title ? `[${ctx.rich(title)}]` : undefined,
         numbered: numbered === false ? 'false' : undefined,
         numbers: numbers === false ? 'false' : undefined,

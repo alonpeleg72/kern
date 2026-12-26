@@ -1,6 +1,7 @@
 // Theorem-like environments. To add one, add a line to ENVIRONMENTS.
 import { Node, mergeAttributes } from '@tiptap/core';
 import { LABEL_FIELD, fieldAttributes, type Feature, type Field } from '../core/feature.ts';
+import { nameOf } from '../core/languages.ts';
 import { args, color, plainText, str } from '../core/typst.ts';
 
 interface Environment { en: string; he: string; accent?: string; italic?: boolean; numbered?: boolean; qed?: boolean }
@@ -16,6 +17,11 @@ export const ENVIRONMENTS: Record<string, Environment> = {
   solution: { en: 'Solution', he: 'פתרון', numbered: false },
   remark: { en: 'Remark', he: 'הערה', numbered: false },
   proof: { en: 'Proof', he: 'הוכחה', numbered: false, qed: true },
+  claim: { en: 'Claim', he: 'טענה', accent: '#0ca678', italic: true },
+  property: { en: 'Property', he: 'תכונה', accent: '#1098ad', italic: true },
+  question: { en: 'Question', he: 'שאלה', accent: '#e8590c' },
+  problem: { en: 'Problem', he: 'בעיה', accent: '#f08c00' },
+  notation: { en: 'Notation', he: 'סימון', numbered: false },
 };
 const fallback = ENVIRONMENTS.theorem!;
 
@@ -36,7 +42,7 @@ const EnvironmentNode = Node.create({
     const { kind, title, numbered, accent, plain } = node.attrs;
     const env = ENVIRONMENTS[kind] ?? fallback;
     return ['div', mergeAttributes(HTMLAttributes, {
-      'data-type': 'environment', 'data-he': env.he, 'data-en': env.en,
+      'data-type': 'environment', 'data-name': env.en, // in its language: see text.ts
       'data-suffix': title ? ` (${title})` : '',
       class: `environment${numbered && env.numbered !== false ? ' numbered' : ''}${env.italic ? ' italic' : ''}${plain || !(accent || env.accent) ? ' plain' : ''}`,
       style: `--accent:${accent || env.accent || 'transparent'}`,
@@ -54,7 +60,7 @@ export const environments: Feature = {
       // An English theorem is a "Theorem" also in a Hebrew document, and the other way round.
       return ctx.directed(plainText(node), () => `#environment(${[
         str(ctx.settings.separateEnvCounters ? `env-${kind}` : 'env'),
-        `[${ctx.dir === 'rtl' ? env.he : env.en}]`,
+        `[${nameOf(kind in ENVIRONMENTS ? kind : 'theorem', ctx.lang)}]`,
         args({
           title: title ? `[${ctx.rich(title)}]` : undefined,
           numbered: numbered && env.numbered !== false ? undefined : 'false',

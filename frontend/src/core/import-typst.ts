@@ -253,7 +253,7 @@ function block(source: string, assets: Assets): DocNode[] {
     const picture = image(trimmed, assets);
     if (picture) return [picture];
     // Kern's own way of writing the direction of a paragraph.
-    if ((match = /^#para\(dir: (?:rtl|ltr)\)\[\n([\s\S]*)\n\]$/.exec(trimmed)) && closing(trimmed, trimmed.indexOf('[')) === trimmed.length) return block(match[1]!, assets);
+    if ((match = /^#para\(dir: (?:rtl|ltr)(?:, lang: "\w+")?\)\[\n([\s\S]*)\n\]$/.exec(trimmed)) && closing(trimmed, trimmed.indexOf('[')) === trimmed.length) return block(match[1]!, assets);
     if ((match = /^#quote\(block: true\)\[/.exec(trimmed)) && closing(trimmed, match[0].length - 1) === trimmed.length) {
       return [{ type: 'quote', content: split(trimmed.slice(match[0].length, -1)).flatMap((part) => block(part, assets)) }];
     }

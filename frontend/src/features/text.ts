@@ -9,6 +9,9 @@ import type { Editor } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { jsonAttribute, type Context, type DocNode, type Feature } from '../core/feature.ts';
+import { documentLanguage } from '../core/generate.ts';
+import { languageOf, nameOf } from '../core/languages.ts';
+import { state } from '../core/state.ts';
 import { args, color, detectDirection, num, plainText, str } from '../core/typst.ts';
 
 const BLOCKS = ['paragraph', 'heading'];
@@ -46,7 +49,8 @@ const BlockStyle = Extension.create({
       doc.descendants((node, pos) => {
         if (!/^(paragraph|heading|caption|bulletList|orderedList|environment|box|quote|float|table|algorithm)$/.test(node.type.name) || node.attrs.dir) return;
         const dir = detectDirection(node.type.name === 'algorithm' ? node.textContent.replace(/\$[^$]*\$/g, '') : node.textContent);
-        if (dir) found.push(Decoration.node(pos, pos + node.nodeSize, { dir }));
+        const name = node.type.name === 'environment' ? { 'data-name': nameOf(node.attrs.kind, languageOf(node.textContent, languageNow(doc))) } : null;
+        if (dir || name) found.push(Decoration.node(pos, pos + node.nodeSize, { ...(dir ? { dir } : {}), ...name }));
       });
       return DecorationSet.create(doc, found);
     } } })];
@@ -65,6 +69,16 @@ const BlockStyle = Extension.create({
   },
 });
 
+const known = new WeakMap<object, { given: string; language: string }>();
+/** The language of the open document. */
+export function languageNow(doc: { toJSON(): unknown }): string {
+  const { lang, title } = state.settings;
+  const given = `${lang} ${title}`;
+  let found = known.get(doc);
+  if (found?.given !== given) known.set(doc, found = { given, language: documentLanguage(doc.toJSON() as DocNode, state.settings) });
+  return found.language;
+}
+
 export function setBlock(editor: Editor, attrs: Record<string, unknown>) {
   const chain = editor.chain().focus();
   for (const type of BLOCKS) chain.updateAttributes(type, attrs);
@@ -81,8 +95,10 @@ export const blockAttr = (editor: Editor, key: string) => editor.state.selection
 function styledBlock(node: DocNode, ctx: Context, write: () => string): string {
   const { dir, align, indent, spacing, fill } = node.attrs ?? {};
   const direction = dir ?? detectDirection(plainText(node)) ?? ctx.dir;
+  const lang = languageOf(plainText(node), direction === 'rtl' ? 'he' : 'en');
   const options = args({
     dir: direction === ctx.dir ? undefined : direction,
+    lang: direction === ctx.dir || /^(he|en)$/.test(lang) ? undefined : str(lang),
     align: align ? (align === 'justify' ? '"justify"' : String(align)) : undefined,
     indent: indent ? String(num(indent)) : undefined,
     spacing: spacing ? String(num(spacing, 1)) : undefined,

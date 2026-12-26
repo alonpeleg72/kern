@@ -63,13 +63,9 @@ export function plainText(node: DocNode): string {
 
 /** Direction of the first strong letter, like dir="auto" in HTML. */
 export function detectDirection(text: string): Direction | null {
-  const first = /[A-Za-z\u00C0-\u024F\u0370-\u052F\u0590-\u08FF\uFB1D-\uFDFF]/.exec(text)?.[0];
+  const first = /[A-Za-z\u00C0-\u024F\u0370-\u052F\u0590-\u08FF\u1E00-\u1FFF\u3040-\u9FFF\uAC00-\uD7AF\uFB1D-\uFDFF]/.exec(text)?.[0];
   if (!first) return null;
   return /[\u0590-\u08FF\uFB1D-\uFDFF]/.test(first) ? 'rtl' : 'ltr';
-}
-
-export function countLetters(text: string): { hebrew: number; latin: number } {
-  return { hebrew: text.match(/[\u0590-\u08FF\uFB1D-\uFDFF]/g)?.length ?? 0, latin: text.match(/[A-Za-z\u00C0-\u052F]/g)?.length ?? 0 };
 }
 
 /** Turns anything typed as a label into something Typst accepts. */
