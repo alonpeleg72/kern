@@ -171,5 +171,5 @@ processors (M1 and later) and has no Apple certificate, so macOS asks for confir
 
 ## how it was built
  Kern was thought of as a group project that was eventually disbanded by myself and a group of friends in Bar Ilan university, some settled on the typst app
- some just couldn't find the time to work and at the end we just didn't move forward with it so I did after some time has passed with the help of opus 5.6
+ some just couldn't find the time to work and at the end we just didn't move forward with it so I did after some time has passed with the help of opus 5.6 in Claude Code
  (I believe it's important to say that there is use of AI in the development)
