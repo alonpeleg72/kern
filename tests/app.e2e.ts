@@ -198,7 +198,7 @@ await run(async () => {
     await page.keyboard.press('ControlOrMeta+m');
     await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
     await page.keyboard.type('subset');
-    await page.locator('.math-hint:visible img').waitFor();
+    await page.locator('.math-hint:visible math').waitFor();
     await page.keyboard.press('Enter');
     await page.locator('.math-hint:visible').waitFor({ state: 'detached' });
   });

@@ -29,11 +29,12 @@ npm run dist        # make the installer
 | `backend/` | The desktop side: window and dialogs (`main.ts`), file I/O (`files.ts`, `typst-files.ts`), recovery files (`recovery.ts`), compilation (`compiler.ts`) and TeX (`latex/`), run in their own process |
 | `frontend/src/features/` | **One file per feature**: its editor node, how it is written in Typst, its options, its buttons |
 | `frontend/src/core/` | Generating Typst (`generate.ts`), math (`math.ts`, `latex.ts`, `mathjax.ts`), opening Typst (`import-typst.ts`), document settings, and the feature contract (`feature.ts`) |
+| `frontend/src/math/` | The formula editor: the formula as a tree, to and from LaTeX (`model.ts`), its drawing (`render.ts`), the cursor, typing and the mouse (`field.ts`) |
 | `frontend/src/core/prelude.typ` | How boxes, theorems, code and algorithms look, written in Typst |
 | `frontend/src/ui/` | Toolbar, menus, options bar, dialogs, preview |
 | `shared/app.ts` | The app's name, file extension, and `Desktop`: everything the two sides say to each other |
 | `assets/` | Shipped with the app: Hebrew fonts, Typst packages, the TeX engine, the tour |
-| `tools/` | Scripts that made `assets/fonts`, `assets/typst`, `assets/latex`, and the icons from `build/logo.svg` |
+| `tools/` | Scripts that made `assets/fonts`, `assets/typst`, `assets/latex`, the editor's fonts and table of signs, and the icons from `build/logo.svg` |
 
 - **Add a theorem kind:** one line in `ENVIRONMENTS`, in `features/environments.ts`.
 - **Add an option to a box, table, code block…:** one entry in that feature's `FIELDS`. The options bar, saving and
@@ -97,6 +98,17 @@ how the screen looks: documents, PDFs and prints are not affected. On dark paper
 turned around, photos keep their colours, and SVG images, being mostly plots and diagrams, are recoloured with the page.
 
 ## Formulas
+
+The formula editor is Kern's own, and sets formulas in the font of the typeset pages.
+
+- **The arrow keys** go from the text into a formula, through its parts, and out on the other side; up and down go to what is
+  above and below. The mouse selects within a formula.
+- **Backspace** takes a structure away step by step: at the start of a root the root goes and what was in it stays. Behind
+  a fraction or a root it selects it first, and behind a whole formula too.
+- **Undo** has one history for text and formulas, and brings the cursor back to where the change was.
+- **Enter** in a matrix adds a row. `(` closes itself; `[0,1)` works as well. `/` makes a fraction of what is before it.
+- LaTeX can be typed as it is written: `\frac{a}{b}`. While you type `\`, the commands that begin so are shown, and Tab takes the first.
+- Your own commands with parts, such as `\norm{x}`, can be edited in place.
 
 They are typed as in LyX, but the `\` can be left out: type a name and press **Tab**. `sqrt` and Tab makes a root and goes
 into it; Space leaves it. The part you are in is framed and the parts around it have corner marks; empty parts are boxes.
@@ -182,6 +194,8 @@ Settings > Privacy & Security.
 
 - **Hebrew fonts:** David Libre, Frank Ruhl Libre, Miriam Libre and Heebo (SIL Open Font License); the italics are
   slanted from them by `tools/make-hebrew-fonts.py`.
+- **New Computer Modern** (GUST Font License), the fonts of Typst's formulas and text, taken out of its compiler by
+  `tools/extract-typst-fonts.py`.
 - **Typst packages:** each with its own licence next to it, and only its import paths changed.
 - **TeX engine, LaTeX packages and fonts** (`assets/latex`): LaTeX Project Public License and the licences of the packages;
   the engine is the one of node-tikzjax. The Computer Modern outlines are the BaKoMa fonts.

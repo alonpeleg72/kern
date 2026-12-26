@@ -105,32 +105,26 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .tiptap code { direction: ltr; unicode-bidi: isolate; font-family: Consolas, monospace; font-size: .9em; }
 .tiptap :not(pre) > code { background: #f1f1f4; padding: 1px 4px; border-radius: 3px; }
 .tiptap .ProseMirror-selectednode:not(.math-inline, .math-block) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.math-inline { display: inline-block; vertical-align: middle; position: relative; }
+.math-inline { display: inline-block; position: relative; }
 .math-block { text-align: center; position: relative; }
 .number-equations .math-block { counter-increment: equation; }
 .number-equations .math-block::after { content: "(" counter(equation) ")"; color: #888; margin-inline-start: 1em; }
-.tiptap math-field { font-size: 1em; border: 1px dashed transparent; border-radius: 4px; padding: 0 2px; min-width: 1.4em; background: #1c66dc12; display: inline-block; --contains-highlight-background-color: transparent; --contains-highlight-color: currentColor;
-  /* All of them, as MathLive would otherwise follow the system's dark setting, and the paper is recoloured already. */
-  --selection-color: #000; --selection-background-color: #bcd7ff; --smart-fence-color: currentColor; --text-highlight-background-color: #1c66dc14; --highlight-text: #1c66dc14; --primary: #1c66dc; --latex-color: #1c66dc;
-  --caret-color: #111; --placeholder-color: #1c5fd4; --placeholder-opacity: 1; }
-/* Where the cursor is in a formula (ui/math-marks.ts) */
-.math-marks { --corner: linear-gradient(var(--here) 0 0); position: absolute; inset: 0; pointer-events: none; }
-.math-marks span { position: absolute; box-sizing: border-box; background:
-  var(--corner) 0 0 / 7px 2px, var(--corner) 0 0 / 2px 7px, var(--corner) 100% 0 / 7px 2px, var(--corner) 100% 0 / 2px 7px,
-  var(--corner) 0 100% / 7px 2px, var(--corner) 0 100% / 2px 7px, var(--corner) 100% 100% / 7px 2px, var(--corner) 100% 100% / 2px 7px;
-  background-repeat: no-repeat; }
+.tiptap math-field { border: 1px dashed transparent; border-radius: 4px; padding: 0 2px; min-width: 1em; background: #1c66dc12; }
 /* What the word being typed would become (ui/math-keys.ts). In the colours of paper: dark pages are inverted as a whole. */
 .math-hint { position: absolute; top: calc(100% + 3px); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; pointer-events: none;
   background: #fff; color: #333; border: 1px solid #bbb; box-shadow: 0 2px 6px #0002; font-size: 15px; line-height: 1; direction: ltr; }
 .math-hint[hidden] { display: none; }
-.math-hint kbd { font-size: 11px; opacity: .6; }
-.math-marks .here { outline: 1px dashed var(--here); outline-offset: -1px; background-color: #d6008f14; }
+.math-hint kbd { font: 11px system-ui, sans-serif; opacity: .6; }
+.math-hint math { font-family: "Kern Math", serif; font-size: 17px; }
+.math-hint .slot { outline: 1px dashed #1c5fd4; }
+.math-hint .choice { display: grid; justify-items: center; gap: 5px; opacity: .6; }
+.math-hint .first { opacity: 1; }
+.math-hint code { font-size: 10px !important; background: none !important; }
 .tiptap .math-block math-field { font-size: 1.15em; padding: 4px 12px; min-width: 6em; }
-.tiptap math-field:focus-within { --contains-highlight-color: var(--here); outline: none; border-color: var(--accent); background: #fff; }
+.tiptap math-field:focus-within { border-color: var(--accent); background: #fff; }
 [hidden] { display: none !important; }
 .math-drawn { cursor: pointer; padding: 0 2px; font-family: Consolas, monospace; }
 .math-inline.selected .math-drawn, .math-block.selected .math-drawn { outline: 1px dashed var(--accent); border-radius: 4px; }
-math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { display: none; }
 .box { margin-inline: auto; }
 .box[data-heading]::before { content: attr(data-heading); display: block; font-weight: bold; border-bottom: 1px solid var(--box-stroke); margin-bottom: .4em; }
 .environment { border-inline-start: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, white); padding: .5em .9em; }

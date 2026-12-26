@@ -2,6 +2,7 @@
 import { symbolMap } from 'tex2typst';
 import { insertTemplate } from './lyx-insert.ts';
 import { expandMacros, parseMacros } from './macros.ts';
+import { ownParts } from '../math/model.ts';
 import { drawMath } from './mathjax.ts';
 
 /** What a word stands for: something to insert (#0 and #? are empty parts), or a font for the letters after it. */
@@ -41,6 +42,8 @@ function tryParts(command: string, preamble: string): number | null {
   const macros = parseMacros(preamble);
   const own = macros.get(command.slice(1));
   if (own) return own.args - (own.optional === null ? 0 : 1);
+  const parts = ownParts(command);
+  if (parts !== null) return parts;
   for (let parts = 0; parts <= 3; parts++) {
     try {
       drawMath(expandMacros(command + '{a}'.repeat(parts), macros), true, '');

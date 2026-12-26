@@ -1,8 +1,6 @@
 // Puts the pieces together.
 import { Editor, Extension } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
-import { MathfieldElement } from 'mathlive';
-import 'mathlive/fonts.css';
 import { APP_NAME, type Defaults } from '../../shared/app.ts';
 import type { DocNode } from './core/feature.ts';
 import { generate } from './core/generate.ts';
@@ -21,14 +19,14 @@ import { createDocuments } from './ui/documents.ts';
 import { h, shortcutText } from './ui/dom.ts';
 import { createInspector } from './ui/inspector.ts';
 import { createLyxFiles } from './ui/lyx-files.ts';
+import { MathField } from './math/field.ts';
 import { createMathBar } from './ui/math-bar.ts';
 import { CHORDS } from './ui/math-keys.ts';
 import { createPreview } from './ui/preview.ts';
 import { createMenu, createToolbar, insertGroups } from './ui/toolbar.ts';
 import { createZoom } from './ui/zoom.ts';
 
-MathfieldElement.fontsDirectory = null; // loaded by fonts.css
-MathfieldElement.soundsDirectory = null;
+customElements.define('math-field', MathField);
 
 try { loadDefaults(await desktop.defaults()); } catch (error) { toast(`Your defaults could not be read: ${(error as Error).message}`, 'error'); }
 Object.assign(state.settings, newSettings());
@@ -73,8 +71,7 @@ function applySettings() {
   const { font, hebrewFont, fontSize, pageFill, headingNumbering, numberEquations } = state.settings;
   applyLanguage();
   editor.view.dispatch(editor.state.tr); // theorems may have another name now
-  // MathLive's text font is Computer Modern, like the default font, which only the compiler has.
-  paper.style.setProperty('--font', `"${font}", KaTeX_Main, "${hebrewFont}"`);
+  paper.style.setProperty('--font', `"${font}", "New Computer Modern", "${hebrewFont}"`);
   paper.style.setProperty('--size', `${fontSize}pt`);
   paper.style.background = pageFill || '';
   paper.classList.toggle('number-headings', !!headingNumbering);

@@ -1,7 +1,6 @@
 // Keys inside formulas that work as in LyX: Space or Enter finishes a typed \command and goes into its
 // first empty part, and Alt+M followed by a letter inserts a structure. The \ can be left out: a whole word that is
 // the name of something becomes it when Tab is pressed, and only then: it could also be letters multiplied.
-import type { MathfieldElement } from 'mathlive';
 import { fullPreamble } from '../core/defaults.ts';
 import { normalizeLatex } from '../core/latex.ts';
 import { expandMacros, parseMacros } from '../core/macros.ts';
@@ -9,6 +8,9 @@ import { drawMath } from '../core/mathjax.ts';
 import { state } from '../core/state.ts';
 import { commandParts, meaningOf, type Meaning } from '../core/words.ts';
 import { insertTemplate } from '../core/lyx-insert.ts';
+import type { MathField } from '../math/field.ts';
+import { COMMAND_NAMES, FONTS, TEXTS } from '../math/model.ts';
+import { picture } from '../math/render.ts';
 import { h } from './dom.ts';
 
 /** #0 is what is selected, or an empty part; #? an empty part. By place on the keyboard, for Hebrew layouts. */
@@ -27,259 +29,185 @@ export const partsOf = (command: string, preamble = ''): number => commandParts(
 /** Whether formulas can use a command: the user's own, or one LaTeX has. */
 export const isKnown = (command: string, preamble: string): boolean => commandParts(command, preamble) !== null;
 
-/** Letters typed after these are in that style, until Space or an arrow. */
-const FONTS: Record<string, Record<string, string>> = {
-  mathbb: { variant: 'double-struck' }, mathcal: { variant: 'calligraphic' }, mathscr: { variant: 'script' }, mathfrak: { variant: 'fraktur' },
-  mathsf: { variant: 'sans-serif' }, mathtt: { variant: 'monospace' }, mathrm: { variantStyle: 'up' }, mathbf: { variantStyle: 'bold' }, mathit: { variantStyle: 'italic' }, boldsymbol: { variantStyle: 'bold' }, bm: { variantStyle: 'bold' },
-  text: {}, textrm: {}, textnormal: {}, mbox: {}, hbox: {}, textbf: { fontSeries: 'b' }, textit: { fontShape: 'it' }, textsf: { fontFamily: 'sans-serif' }, texttt: { fontFamily: 'monospace' },
-};
-
-interface Internals { model: { root: { verbatimLatex?: string }; atoms: LatexAtom[]; position: number }; defaultStyle: object; styleBias: string }
-interface LatexAtom { type: string; value?: string; isSuggestion?: boolean; style?: object; parent?: LatexAtom; rightDelim?: string; parentBranch?: unknown }
-
-const fonts = new WeakMap<MathfieldElement, (style: object) => void>();
-/** What is typed next is in this font; '' for no special one. Answers whether there is such a font. */
-export function startFont(field: MathfieldElement, name: string): boolean {
-  if (name && !FONTS[name]) return false;
-  fonts.get(field)?.(FONTS[name] ?? {});
+/** What is typed next is in this font, until Space. Answers whether there is such a font. */
+export function startFont(field: MathField, name: string): boolean {
+  if (!Object.hasOwn(FONTS, name) && !TEXTS.has(name)) return false;
+  field.insert(`\\${name}{#0}`);
   return true;
 }
 
+/** What a finished \command puts into the formula; null if there is no such command. */
+function templateOf(command: string, preamble: string): string | null {
+  const name = command.slice(1);
+  if (Object.hasOwn(FONTS, name) || TEXTS.has(name)) return `${command}{#0}`;
+  return isKnown(command, preamble) ? insertTemplate(command, preamble, (one) => partsOf(one, preamble)) : null;
+}
+const templateFor = (meaning: Meaning) => ('font' in meaning ? `\\${meaning.font}{#0}` : meaning.template);
+
 /** Returns a handler of keydown events; it answers whether it dealt with the key. */
-export function createMathKeys(field: MathfieldElement) {
-  const internals = () => (field as unknown as { _mathfield: Internals })._mathfield;
-  let styled = false;
+export function createMathKeys(field: MathField) {
   let chord: '' | 'structure' | 'greek' = '';
-  const insert = (latex: string) => field.insert(latex, { format: 'latex', focus: true, selectionMode: 'placeholder' });
+  const preamble = () => fullPreamble(state.settings);
 
-  function setStyle(style: object) {
-    internals().defaultStyle = style;
-    internals().styleBias = 'none';
-    styled = Object.keys(style).length > 0;
+  /** Commands that begin like the one being typed, the likeliest first. */
+  function completions(): string[] {
+    const typed = field.pending?.slice(1) ?? '';
+    if (!typed) return [];
+    const names = new Set([...parseMacros(preamble()).keys(), ...COMMAND_NAMES].filter((name) => name.startsWith(typed)));
+    if (isKnown(`\\${typed}`, preamble())) names.add(typed);
+    return [...names].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).slice(0, 5).map((name) => `\\${name}`);
   }
 
-  fonts.set(field, setStyle);
-  // The first letter of a formula is remembered as it was typed, without its font, and saved so. Forget that.
-  field.addEventListener('input', () => {
-    if (styled) internals().model.root.verbatimLatex = undefined;
-  }, { capture: true });
-
-  const typedCommand = () => internals().model.atoms.filter(({ type, isSuggestion }) => type === 'latex' && !isSuggestion).map(({ value }) => value).join('');
-
-  // --- A name typed over a selection is put around it, as in LyX ---
-  /** What was selected when the name was begun, and where the name begins. */
-  let held: { latex: string; start: number; before: string; at: number } | null = null;
-
-  /** Before a key does what it does. */
-  function hold(event: KeyboardEvent) {
-    if (/^(Shift|CapsLock)$/.test(event.key)) return;
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
-    if (plain && field.mode === 'math' && !field.selectionIsCollapsed && /^[A-Za-z\\]$/.test(event.key)) {
-      const latex = field.getValue(field.selection, 'latex');
-      const places = field.selection.ranges.flat();
-      held = /^\s*(\\placeholder\{\}\s*)?$/.test(latex) ? null : { latex, start: Math.min(...places), before: field.value, at: Math.max(...places) };
-      // The editor does not begin a command while something is selected.
-      if (event.key === '\\') { field.executeCommand('deleteBackward'); if (held) held.start = field.position; }
-      return;
-    }
-    if (!held || field.mode === 'latex') return;
-    // Still at the name? Correcting it is fine.
-    const goesOn = plain && (/^[A-Za-z.]$/.test(event.key) || event.key === 'Tab' || (event.key === 'Backspace' && field.position > held.start + 1));
-    if (!goesOn) held = null;
+  function finish(command = field.pending ?? '') {
+    field.pending = null;
+    if (command.length < 2) { field.redraw(); return; }
+    const template = templateOf(command, preamble());
+    if (template === null) field.insert(command, true); // shown in red, and not lost
+    else if (field.selected && /#[0?]/.test(template)) field.convert(() => field.fill(template.includes('#0') ? template : template.replace('#?', '#0')), false);
+    else field.insert(template);
   }
-
-  /** The template with what was selected in its first part. */
-  const around = (template: string, latex: string) => template.replace(template.includes('#0') ? '#0' : '#?', () => latex);
-
-  function wrap(template: string) {
-    const { latex, before, at } = held!;
-    held = null;
-    insert(around(template, latex));
-    last = { value: field.value, position: field.position, before, at };
-  }
-
-  function finishCommand(typed = typedCommand()): boolean {
-    if (held) {
-      const name = typed.slice(1);
-      const preamble = fullPreamble(state.settings);
-      const template = FONTS[name] ? `${typed}{#0}` : /^[A-Za-z]+$/.test(name) && isKnown(typed, preamble) ? insertTemplate(typed, preamble, (one) => partsOf(one, preamble)) : '';
-      if (/#[0?]/.test(template)) {
-        field.executeCommand(['complete', 'reject']);
-        wrap(template);
-        return true;
-      }
-      held = null;
-    }
-    const style = FONTS[typed.slice(1)];
-    if (style) {
-      field.executeCommand(['complete', 'reject']);
-      if (/^\\(text|mbox|hbox)/.test(typed)) field.executeCommand(['switchMode', 'text']);
-      setStyle(style);
-      return true;
-    }
-    const parts = /^\\[a-zA-Z]+$/.test(typed) ? partsOf(typed, fullPreamble(state.settings)) : 0;
-    if (parts) {
-      field.executeCommand(['complete', 'reject']);
-      insert(typed + '{#?}'.repeat(parts));
-    } else field.executeCommand(['complete', 'accept']);
-    return true;
-  }
+  field.finish = finish;
 
   // --- Words without a backslash ---
-  /** Behind these a new word begins, though the letters touch: a Space was typed there. */
-  const ends = new WeakSet<LatexAtom>();
-  /** Words the user took back stay letters. By their last letter. */
-  const letters = new WeakSet<LatexAtom>();
-  /** The last word that became something, to take it back. */
-  let last: { value: string; position: number; before: string; at: number; word?: boolean } | null = null;
-
-  /** Whether a letter was given a font; the editor marks ordinary ones "normal". */
-  const inFont = ({ style }: LatexAtom) => Object.entries(style ?? {}).some(([key, value]) => /^variant/.test(key) && value && value !== 'normal');
-
   /** The letters just before the cursor. */
   function wordHere(): string | null {
-    if (field.mode !== 'math' || styled || !field.selectionIsCollapsed) return null;
-    const { atoms, position } = internals().model;
-    const here = atoms[position];
+    if (field.mode !== 'math' || field.inFont || field.selected) return null;
+    const { atoms } = field.cell;
     let text = '';
-    let start = position;
-    for (let atom = here; atom && atom.type !== 'first' && atom.parent === here!.parent && atom.parentBranch === here!.parentBranch; atom = atoms[--start]) {
-      if (ends.has(atom) || !/^[A-Za-z.]$/.test(atom.value ?? '') || inFont(atom)) break;
-      text = atom.value + text;
+    for (let at = field.index - 1; at >= 0; at--) {
+      const atom = atoms[at]!;
+      if (field.ends.has(atom) || atom.type !== 'sym' || !/^[A-Za-z.]$/.test(atom.latex)) break;
+      text = atom.latex + text;
     }
     text = text.replace(/^\.+/, '');
     return text.length > 1 ? text : null;
   }
-
-  /** The word before the cursor and what it means. */
-  function meaningHere(): { word: string; meaning: Meaning } | null {
+  /** The word before the cursor and what it means; with what it was typed over, if anything. */
+  function meaningHere() {
     const word = wordHere();
-    const { atoms, position } = internals().model;
-    if (!word || letters.has(atoms[position]!)) return null;
-    if (held && position - word.length !== held.start) held = null;
-    const meaning = meaningOf(word, fullPreamble(state.settings));
-    return meaning && { word, meaning };
+    if (!word || field.letters.has(field.cell.atoms[field.index - 1]!)) return null;
+    const meaning = meaningOf(word, preamble());
+    const { held } = field;
+    return meaning && { word, template: templateFor(meaning), held: held && held.cell === field.cell && held.start === field.index - word.length ? held : null };
   }
-
   /** Answers whether there was a word to convert. */
   function convertWord(): boolean {
     const found = meaningHere();
     if (!found) return false;
-    const before = field.value;
-    const at = field.position;
-    for (let i = 0; i < found.word.length; i++) field.executeCommand('deleteBackward');
-    if (held) {
-      const template = 'font' in found.meaning ? `\\${found.meaning.font}{#0}` : found.meaning.template;
-      if (/#[0?]/.test(template)) { wrap(template); return true; }
-      held = null;
-    }
-    if ('font' in found.meaning) startFont(field, found.meaning.font);
-    else insert(found.meaning.template);
-    last = { value: field.value, position: field.position, before, at, word: true };
+    const { word, template } = found;
+    const held = /#[0?]/.test(template) ? found.held : null;
+    const change = () => {
+      field.cell.splice(field.index -= word.length, word.length);
+      field.fill(held && !template.includes('#0') ? template.replace('#?', '#0') : template, held?.latex);
+    };
+    if (held) field.convert(change, false, held.before, held.path); else field.convert(change, true);
+    field.held = null;
     return true;
   }
 
-  function takeBack(): boolean {
-    const undo = last;
-    last = null;
-    if (!undo || field.value !== undo.value || field.position !== undo.position) return false;
-    setStyle({});
-    field.setValue(undo.before);
-    field.position = undo.at;
-    const atom = internals().model.atoms[undo.at];
-    // What was selected is whole again; otherwise the letters stay letters.
-    if (atom && undo.word) letters.add(atom);
-    field.dispatchEvent(new Event('input'));
+  function tab(back: boolean) {
+    if (back) { if (!field.toPart(-1) && !field.out(true)) field.go(field.root, 0); return true; }
+    if (convertWord()) return true;
+    if (field.toPart(1, true) || field.nextEmpty() || field.out()) return true;
+    // A name typed wrong should not end the formula.
+    if (field.atEnd && !wordHere()) return false;
+    field.go(field.root, field.root.atoms.length);
     return true;
   }
 
-  /** Before a key does what it does. Answers whether that was all. */
-  function wordKey(event: KeyboardEvent): boolean {
-    if (field.mode !== 'math' || event.isComposing) return false;
-    if (event.key === 'Backspace') return takeBack();
-    // Without a word to convert, Tab goes to the next part. A name typed wrong should not end the formula, though.
-    if (event.key === 'Tab' && !event.shiftKey) {
-      return convertWord() || (field.position === field.lastOffset && internals().model.atoms[field.position]?.parent?.type === 'root' && !!wordHere());
-    }
-    if (event.key === ' ') {
-      // Behind a space a new word begins. Inside brackets still to be closed by typing, that is all it does.
-      const here = internals().model.atoms[field.position];
-      if (here && here.type !== 'first') ends.add(here);
-      return here?.parent?.rightDelim === '?';
-    }
-    return false;
-  }
-
-  /** What the word being typed would become, beside it. */
+  /** What the word being typed would become, beside it; or the commands that begin so. */
   const hint = h('span', { class: 'math-hint', 'aria-hidden': 'true', hidden: true });
-  const showHint = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-    const found = field.isConnected && field.hasFocus() ? meaningHere() : null;
-    const place = found && field.getElementInfo(field.position)?.bounds;
-    hint.hidden = !place;
-    if (!found || !place) return;
-    if (hint.parentElement !== field.parentElement) field.parentElement!.append(hint);
-    const shown = 'font' in found.meaning ? `\\${found.meaning.font}{${held ? '#0' : 'ABC'}}` : found.meaning.template;
-    const latex = (held ? around(shown, held.latex) : shown).replace(/#[0?]/g, '{\\square}');
+  const look = (template: string, given = '') => {
+    const latex = template.replace('#0', () => given || (/\\math|\\bold|\\text/.test(template) ? 'ABC' : '\\placeholder{}')).replace(/#[0?]/g, '\\placeholder{}');
+    const own = picture(latex, preamble());
+    if (own) return own;
     try {
-      const { svg, height } = drawMath(normalizeLatex(expandMacros(latex, parseMacros(fullPreamble(state.settings)))), false, state.settings.hebrewFont);
-      hint.replaceChildren(h('img', { alt: '', src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, style: `height:${height}em` }), h('kbd', {}, 'Tab'));
-      const box = field.parentElement!.getBoundingClientRect();
-      const scale = box.width / field.parentElement!.offsetWidth || 1;
-      hint.style.left = `${(place.right - box.left) / scale}px`;
-    } catch { hint.hidden = true; }
-  }));
-  for (const event of ['input', 'selection-change', 'focusout', 'mode-change']) field.addEventListener(event, showHint);
-  // Only signs are still converted while typing, such as -> and <=.
-  field.addEventListener('mount', () => {
-    field.inlineShortcuts = Object.fromEntries(Object.entries(field.inlineShortcuts).filter(([name]) => !/[A-Za-z]/.test(name)));
-  }, { once: true });
+      const { svg, height } = drawMath(normalizeLatex(expandMacros(latex, parseMacros(preamble()))), false, state.settings.hebrewFont);
+      return h('img', { alt: '', src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, style: `height:${height}em` });
+    } catch { return null; }
+  };
+  function showHint() {
+    hint.hidden = true;
+    const box = field.hasCursor ? field.caretBox() : null;
+    if (!box) return;
+    if (field.pending !== null) {
+      const names = completions();
+      if (!names.length) return;
+      hint.replaceChildren(...names.map((name, i) => h('span', { class: i ? 'choice' : 'choice first' }, look(templateOf(name, preamble()) ?? name), h('code', {}, name), !i && h('kbd', {}, 'Tab'))));
+    } else {
+      const found = meaningHere();
+      const drawn = found && look(found.template, found.held?.latex);
+      if (!drawn) return;
+      hint.replaceChildren(drawn, h('kbd', {}, 'Tab'));
+    }
+    if (hint.parentElement !== field.parentElement) field.parentElement!.append(hint);
+    const around = field.parentElement!.getBoundingClientRect();
+    const scale = around.width / field.parentElement!.offsetWidth || 1;
+    const left = (box.right - around.left) / scale;
+    hint.style.left = `${left}px`;
+    hint.hidden = false;
+    // Not beyond the edge of the paper.
+    const over = hint.getBoundingClientRect().right - (field.closest('.paper')?.getBoundingClientRect().right ?? Infinity) + 8;
+    if (over > 0) hint.style.left = `${left - over / scale}px`;
+  }
+  field.addEventListener('cursor', showHint);
+  field.addEventListener('focusout', () => { hint.hidden = true; });
+
+  const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 
   return (event: KeyboardEvent): boolean => {
-    if (/^(Shift|Alt|Control|Meta|AltGraph)$/.test(event.key)) return false;
+    const { key, shiftKey } = event;
+    if (event.isComposing || /^(Shift|Alt|Control|Meta|AltGraph)$/.test(key)) return false;
     if (chord) {
       const now = chord;
       chord = '';
       if (now === 'greek') {
         const letter = /^Key(.)$/.exec(event.code)?.[1]?.toLowerCase() ?? '';
         const name = GREEK[letter];
-        if (name) insert(`\\${event.shiftKey && CAPITALS.includes(letter) ? name[0]!.toUpperCase() + name.slice(1) : name}`);
+        if (name) field.insert(`\\${shiftKey && CAPITALS.includes(letter) ? name[0]!.toUpperCase() + name.slice(1) : name}`);
       } else if (event.code === 'KeyG') chord = 'greek';
-      else if (CHORDS[event.code]) insert(CHORDS[event.code]![1]);
+      else if (CHORDS[event.code]) field.insert(CHORDS[event.code]![1]);
       return true;
     }
-    if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM') { chord = 'structure'; return true; }
-    // Out of the words, but still in the formula.
-    if (field.mode === 'text' && (event.key === 'Enter' || event.key === 'Escape' || (event.key === 'ArrowRight' && !event.shiftKey && field.position === field.lastOffset))) {
-      field.executeCommand(['switchMode', 'math']);
-      setStyle({});
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM') { if (field.pending !== null) finish(); chord = 'structure'; return true; }
+
+    const command = event.ctrlKey || event.metaKey;
+    if (command && !event.altKey && event.code === 'KeyZ') {
+      if (field.pending !== null) { field.pending = null; field.redraw(); } else if (shiftKey) field.history('redo'); else if (!field.takeBack()) field.history('undo');
       return true;
     }
-    if (styled && field.mode === 'math' && /^( |Arrow.*|Enter|Escape|Tab)$/.test(event.key)) {
-      setStyle({});
-      if (event.key === ' ') return true;
-    }
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyZ' && takeBack()) return true;
-    if (!event.ctrlKey && !event.metaKey && !event.altKey && wordKey(event)) return true;
-    hold(event);
-    if (field.mode === 'latex' && held && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      // Given up: what was selected comes back.
-      if (event.key === 'Escape' || (event.key === 'Backspace' && typedCommand().length <= 1)) {
-        const { before, at } = held;
-        held = null;
-        field.executeCommand(['complete', 'reject']);
-        field.setValue(before);
-        field.position = at;
-        field.dispatchEvent(new Event('input'));
+    if (command && !event.altKey && event.code === 'KeyY') { field.history('redo'); return true; }
+
+    const back = key === 'ArrowLeft' || key === 'Backspace' || key === 'Home';
+    const byWord = mac ? event.altKey : event.ctrlKey;
+    const byLine = mac && event.metaKey;
+    switch (key) {
+      case 'ArrowLeft': case 'ArrowRight':
+        if (byLine) field.toEdge(back, shiftKey); else if (byWord) field.word(back, shiftKey); else field.step(back, shiftKey);
         return true;
-      }
-      if (event.key === 'Tab') {
-        const suggested = internals().model.atoms.filter(({ type }) => type === 'latex').map(({ value }) => value).join('');
-        return finishCommand(isKnown(typedCommand(), fullPreamble(state.settings)) ? typedCommand() : suggested);
-      }
+      case 'ArrowUp': case 'ArrowDown':
+        if (field.pending !== null) finish();
+        field.vertical(key === 'ArrowUp', shiftKey);
+        return true;
+      case 'Home': case 'End': if (field.pending !== null) finish(); field.toEdge(back, shiftKey); return true;
+      case 'Backspace': case 'Delete':
+        if (field.pending === null && byLine) field.deleteTo(() => field.toEdge(back, true));
+        else if (field.pending === null && byWord) field.deleteTo(() => field.word(back, true));
+        else if (key === 'Delete') field.delete();
+        else if (!field.takeBack()) field.backspace();
+        return true;
     }
-    // A new \ ends the command before it.
-    if (field.mode === 'latex' && event.key === '\\' && /^\\[a-zA-Z]+$/.test(typedCommand())) { finishCommand(); return false; }
-    if (field.mode === 'latex' && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === ' ' || event.key === 'Enter')) return finishCommand();
+    if (command || event.altKey) return false;
+    if (field.pending !== null) {
+      if (key === 'Tab') { const [first] = completions(); finish(first); return true; }
+      if (key === 'Enter') { finish(); return true; }
+      if (key === 'Escape') { field.pending = null; field.redraw(); hint.hidden = true; return true; }
+      return false;
+    }
+    // Out of the words, but still in the formula.
+    if (field.mode === 'text' && (key === 'Enter' || key === 'Escape')) { field.out(); return true; }
+    if (key === 'Tab') return tab(shiftKey);
+    if (key === 'Enter' && field.arrayHere()) { field.addRow(); return true; }
     return false;
   };
 }

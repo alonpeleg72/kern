@@ -3,26 +3,16 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { AllSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
-import type { MathfieldElement } from 'mathlive';
-
-interface Atom { type: string; parent?: Atom; parentBranch?: string | [number, number]; branch(name: string | [number, number]): Atom[] | undefined }
-interface Internals { model: { atoms: Atom[]; position: number } }
+import type { MathField } from '../math/field.ts';
 
 /** Within a formula. Answers false if all of it is selected already. */
-export function selectZoneInFormula(field: MathfieldElement): boolean {
-  const { atoms, position } = (field as unknown as { _mathfield: Internals })._mathfield.model;
-  const places = field.selection.ranges.flat();
-  const [from, to] = [Math.min(...places), Math.max(...places)];
-  const select = (start: number, end: number) => {
-    if (start === end || (from <= start && to >= end)) return false;
-    field.selection = { ranges: [[start, end]] };
-    return true;
-  };
-  for (let atom = atoms[position]; atom?.parent && atom.parentBranch !== undefined; atom = atom.parent) {
-    const zone = atom.parent.branch(atom.parentBranch);
-    if (zone?.length && select(atoms.indexOf(zone[0]!), atoms.indexOf(zone.at(-1)!))) return true;
+export function selectZoneInFormula(field: MathField): boolean {
+  const { cell, from, to } = field.range();
+  for (let zone = cell; ; zone = zone.parent.cell!) {
+    const whole = zone === cell && from === 0 && to === zone.atoms.length;
+    if (zone.atoms.length && !whole) { field.select(zone, 0, zone.atoms.length); return true; }
+    if (!zone.parent) return false;
   }
-  return select(0, field.lastOffset);
 }
 
 const ZONES = /^(environment|box|quote|float|caption|codeBlock|algorithm|latex|rawTypst|tableCell|tableHeader)$/;

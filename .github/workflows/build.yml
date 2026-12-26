@@ -41,6 +41,7 @@ jobs:
             Linux) mv release/linux-unpacked "$apart/" ; kern=$apart/linux-unpacked/kern ; start="xvfb-run -a" ;;
           esac
           $start node tests/app.e2e.ts "$kern"
+          $start node tests/math.e2e.ts "$kern"
           $start node tests/recovery.e2e.ts "$kern"
       - uses: actions/upload-artifact@v4
         with:

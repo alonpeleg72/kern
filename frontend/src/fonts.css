@@ -1,3 +1,9 @@
+/* Typst's own, taken out of the compiler by tools/extract-typst-fonts.py: formulas and text look as on the pages. */
+@font-face { font-family: "Kern Math"; src: url("./fonts/NewCMMath-Regular.otf"); }
+@font-face { font-family: "New Computer Modern"; font-weight: 400; font-style: normal; src: url("./fonts/NewCM10-Regular.otf"); }
+@font-face { font-family: "New Computer Modern"; font-weight: 700; font-style: normal; src: url("./fonts/NewCM10-Bold.otf"); }
+@font-face { font-family: "New Computer Modern"; font-weight: 400; font-style: italic; src: url("./fonts/NewCM10-Italic.otf"); }
+@font-face { font-family: "New Computer Modern"; font-weight: 700; font-style: italic; src: url("./fonts/NewCM10-BoldItalic.otf"); }
 /* The Hebrew fonts of the typeset pages (assets/fonts). */
 @font-face { font-family: "David Libre"; font-weight: 400; font-style: normal; src: url("../../assets/fonts/DavidLibre-Regular.ttf"); }
 @font-face { font-family: "David Libre"; font-weight: 700; font-style: normal; src: url("../../assets/fonts/DavidLibre-Bold.ttf"); }

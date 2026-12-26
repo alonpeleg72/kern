@@ -1,18 +1,18 @@
-// Interactive formulas. MathLive does the editing (type \alpha, / for fractions, ^ and _);
-// core/latex.ts translates its LaTeX to Typst.
+// Interactive formulas. math/field.ts does the editing; core/latex.ts translates its LaTeX to Typst.
 import { fullPreamble } from '../core/defaults.ts';
-import { InputRule, Node, mergeAttributes, type Editor, type NodeViewRenderer } from '@tiptap/core';
-import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
-import type { MathfieldElement } from 'mathlive';
+import { Extension, InputRule, Node, mergeAttributes, type Editor, type NodeViewRenderer } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state';
 import { LABEL_FIELD, fieldAttributes, jsonAttribute, type Feature, type Field } from '../core/feature.ts';
 import { normalizeLatex } from '../core/latex.ts';
 import { expandMacros, parseMacros } from '../core/macros.ts';
 import { drawMath } from '../core/mathjax.ts';
 import { math as toTypst } from '../core/math.ts';
 import { onSettingsChange, state } from '../core/state.ts';
+import type { MathField, Side } from '../math/field.ts';
+import { parse } from '../math/model.ts';
 import { setActiveField } from '../ui/math-bar.ts';
 import { createMathKeys } from '../ui/math-keys.ts';
-import { createMathMarks } from '../ui/math-marks.ts';
 import { ZoneKeys, selectZone, selectZoneInFormula } from '../ui/select-zone.ts';
 
 const LATEX_FIELD: Field = { key: 'latex', label: 'LaTeX', type: 'text', default: '' };
@@ -21,11 +21,8 @@ const BLOCK_FIELDS: Field[] = [
   LABEL_FIELD,
 ];
 
-/** Lets the formula editor show the user's own commands. */
-function teachMacros(field: MathfieldElement) {
-  const own = [...parseMacros(fullPreamble(state.settings))].map(([name, { args, body }]) => [name, { args, def: body }]);
-  if (own.length) field.macros = { ...field.macros, ...Object.fromEntries(own) };
-}
+/** From where the cursor comes into the next formula that is selected. Set by the key that does it. */
+let coming: Parameters<MathField['enter']>[0] = 'new';
 
 /** The formula as a picture, for commands the formula editor cannot show; their LaTeX if only TeX knows them. */
 function showDrawn(target: HTMLElement, latex: string, display: boolean) {
@@ -45,11 +42,8 @@ const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, ed
   const position = () => getPos() ?? 0;
   const dom = document.createElement(display ? 'div' : 'span');
   dom.className = display ? 'math-block' : 'math-inline';
-  const field = document.createElement('math-field') as MathfieldElement;
-  field.dir = 'ltr';
-  field.defaultMode = display ? 'math' : 'inline-math';
-  field.mathVirtualKeyboardPolicy = 'manual';
-  field.smartFence = true;
+  const field = document.createElement('math-field') as MathField;
+  field.setUp(display);
   const drawn = document.createElement('span');
   drawn.className = 'math-drawn';
   drawn.dir = 'ltr';
@@ -58,49 +52,59 @@ const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, ed
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, position())));
     editor.view.focus();
   });
-  field.value = node.attrs.latex;
   dom.append(field, drawn);
-  const marks = createMathMarks(field, dom);
   const handled = createMathKeys(field);
 
   /** Edited in place if the formula editor knows every command; otherwise shown, and edited in the options bar. */
   const choose = () => {
-    const editable = !field.errors.length;
+    const editable = !field.unknown.length;
     field.hidden = !editable;
     drawn.hidden = editable;
     if (!editable) showDrawn(drawn, node.attrs.latex, display);
   };
-  let mounted = false;
   const load = () => {
-    if (!mounted) { field.value = node.attrs.latex; return; }
-    teachMacros(field);
-    field.setValue(node.attrs.latex, { silenceNotifications: true });
-    choose();
+    field.load(node.attrs.latex, parseMacros(fullPreamble(state.settings)));
+    if (!field.hasCursor) choose();
   };
+  load();
 
-  const leave = (side: 'before' | 'after') => {
+  const leave = (side: Side | 'after') => {
     const { state, view } = editor;
-    const pos = side === 'before' ? position() : position() + node.nodeSize;
+    const rtl = getComputedStyle(dom.parentElement ?? dom).direction === 'rtl';
+    const before = side === 'up' || side === (rtl ? 'right' : 'left');
+    const pos = before ? position() : position() + node.nodeSize;
     const { tr } = state;
-    if (display) {
-      const next = Selection.findFrom(tr.doc.resolve(pos), side === 'before' ? -1 : 1, true);
-      if (next) tr.setSelection(next);
-      else {
-        tr.insert(pos, state.schema.nodes.paragraph!.create());
-        tr.setSelection(TextSelection.create(tr.doc, pos + 1));
-      }
-    } else tr.setSelection(TextSelection.create(tr.doc, pos));
+    const next = display ? Selection.findFrom(tr.doc.resolve(pos), before ? -1 : 1, true) : null;
+    if (next) tr.setSelection(next);
+    else if (display) {
+      tr.insert(pos, state.schema.nodes.paragraph!.create());
+      tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+    } else {
+      // To the line above or below, if the paragraph has one there.
+      const box = field.caretBox();
+      const whole = dom.getBoundingClientRect();
+      const there = box && (side === 'up' || side === 'down') ? view.posAtCoords({ left: box.x, top: side === 'up' ? whole.top - 6 : whole.bottom + 6 }) : null;
+      tr.setSelection(there && there.inside >= 0 ? TextSelection.near(tr.doc.resolve(there.pos), before ? -1 : 1) : TextSelection.create(tr.doc, pos));
+    }
     view.dispatch(tr.scrollIntoView());
     view.focus();
   };
 
   field.addEventListener('input', () => {
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(position(), undefined, { ...node.attrs, latex: field.value }));
+    const { tr } = editor.state;
+    const pos = position();
+    tr.setNodeMarkup(pos, undefined, { ...node.attrs, latex: field.value });
+    tr.setSelection(NodeSelection.create(tr.doc, pos));
+    // One history for text and formulas: a structure is a step of its own, letters typed together are one.
+    editor.view.dispatch(field.ownStep ? closeHistory(tr) : tr);
   });
-  field.addEventListener('move-out', (event) => {
-    event.preventDefault();
-    leave(/backward|upward/.test((event as CustomEvent).detail.direction) ? 'before' : 'after');
-  });
+  field.history = (what, until) => {
+    for (let i = 0; i < (until === undefined ? 1 : 40); i++) if (field.value === until || !editor.commands[what]()) break;
+    // It may have been something in the text, or the formula itself.
+    const { selection } = editor.state;
+    if (!field.isConnected || !(selection instanceof NodeSelection) || selection.from !== getPos()) editor.view.focus();
+  };
+  field.addEventListener('leave', (event) => leave((event as CustomEvent<Side>).detail));
   field.addEventListener('focusin', () => {
     setActiveField(field);
     const { selection, tr, doc } = editor.state;
@@ -108,23 +112,25 @@ const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, ed
       editor.view.dispatch(tr.setSelection(NodeSelection.create(doc, position())));
     }
   });
-  field.addEventListener('focusout', () => { setActiveField(null, field); choose(); });
-  field.addEventListener('mount', () => { mounted = true; load(); }, { once: true }); // errors are known only from then on
+  field.addEventListener('focusout', () => {
+    setActiveField(null, field);
+    field.unknown = parse(field.value, field.macros).unknown;
+    choose();
+  });
   const stopListening = onSettingsChange(load);
-  // Capture, because MathLive handles keys inside its shadow DOM.
+  // Capture, because the keys are pressed inside its shadow DOM.
   field.addEventListener('keydown', (event) => {
-    // A command still being typed is not in the value yet.
-    const empty = !field.value && field.mode !== 'latex';
-    const insideTable = /\\begin\{/.test(field.value);
-    const all = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyA' && field.mode !== 'latex';
-    if (handled(event)) { /* done */ } else if (all) {
-      if (!selectZoneInFormula(field)) { selectZone(editor); editor.view.focus(); }
-    } else if (event.key === 'Escape' || (event.key === 'Enter' && !event.ctrlKey && !insideTable)) leave('after');
-    else if (empty && (event.key === 'Backspace' || event.key === 'Delete')) {
+    const empty = !field.value && field.pending === null;
+    const all = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyA';
+    if (empty && (event.key === 'Backspace' || event.key === 'Delete')) {
       const pos = position();
-      editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize));
+      editor.view.dispatch(closeHistory(editor.state.tr.delete(pos, pos + node.nodeSize)));
       editor.view.focus();
-    } else return;
+    } else if (all) {
+      if (field.pending !== null) field.finish();
+      if (!selectZoneInFormula(field)) { selectZone(editor); editor.view.focus(); }
+    } else if (handled(event)) { /* done */ } else if (event.key === 'Escape' || event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey)) leave('after');
+    else return;
     event.preventDefault();
     event.stopPropagation();
   }, { capture: true });
@@ -140,14 +146,46 @@ const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, ed
     },
     selectNode() {
       dom.classList.add('selected');
-      if (!field.hidden && !field.hasFocus()) requestAnimationFrame(() => field.isConnected && dom.classList.contains('selected') && field.focus());
+      const from = coming;
+      coming = 'new';
+      // At once, but after the editor is done: the next key belongs to the formula already.
+      if (!field.hidden && !field.hasCursor) queueMicrotask(() => { if (field.isConnected && !field.hasCursor && dom.classList.contains('selected')) field.enter(from); });
     },
     deselectNode: () => dom.classList.remove('selected'),
     stopEvent: () => true,
     ignoreMutation: () => true,
-    destroy() { stopListening(); marks.destroy(); setActiveField(null, field); },
+    destroy() { stopListening(); setActiveField(null, field); },
   };
 };
+
+/** The arrow keys go from the text into a formula at the side they come from, and Backspace selects it before it deletes. */
+const FormulaKeys = Extension.create({
+  name: 'formulaKeys', priority: 900,
+  addProseMirrorPlugins: () => [new Plugin({
+    // Undo and redo go to where they changed something, also inside a formula.
+    appendTransaction(transactions, before, now) {
+      if (!transactions.some((tr) => tr.docChanged && tr.getMeta('history$'))) return null;
+      const at = before.doc.content.findDiffStart(now.doc.content);
+      const formula = at === null ? null : now.doc.nodeAt(at);
+      if (!formula || !/^math/.test(formula.type.name) || before.doc.nodeAt(at!)?.type !== formula.type) return null;
+      coming = 'kept';
+      return now.tr.setSelection(NodeSelection.create(now.doc, at!)).scrollIntoView();
+    },
+    props: {
+      handleKeyDown(view, { key }) {
+        const { selection, tr, doc } = view.state;
+        coming = key === 'ArrowRight' ? 'start' : key === 'ArrowLeft' ? 'end' : key === 'Backspace' || key === 'Delete' ? 'all'
+          : key === 'ArrowUp' || key === 'ArrowDown' ? { x: view.coordsAtPos(selection.head).left, up: key === 'ArrowUp' } : 'new';
+        if (coming !== 'all' || !(selection instanceof TextSelection) || !selection.empty) return false;
+        const beside = key === 'Backspace' ? selection.$from.nodeBefore : selection.$from.nodeAfter;
+        if (beside?.type.name !== 'mathInline') return false;
+        view.dispatch(tr.setSelection(NodeSelection.create(doc, selection.from - (key === 'Backspace' ? beside.nodeSize : 0))));
+        return true;
+      },
+      handleDOMEvents: { mousedown() { coming = 'new'; return false; } },
+    },
+  })],
+});
 
 const latexAttribute = { latex: jsonAttribute('latex', '')! };
 
@@ -183,7 +221,8 @@ export function insertFormula(editor: Editor, type: 'mathInline' | 'mathBlock', 
   if (selection instanceof NodeSelection && /^math/.test(selection.node.type.name)) editor.commands.setTextSelection(selection.to);
   const { from, to } = editor.state.selection;
   latex ??= editor.state.doc.textBetween(from, to, ' ');
-  editor.chain().focus().insertContent({ type, attrs: { latex } }).command(({ tr }) => {
+  // The formula takes the focus itself.
+  editor.chain().insertContent({ type, attrs: { latex } }).command(({ tr }) => {
     // Put the cursor into the new formula: it is the last one before the insertion's end.
     let found = -1;
     tr.doc.nodesBetween(Math.max(0, from - 1), Math.min(tr.doc.content.size, tr.selection.to + 1), (node, pos) => {
@@ -196,7 +235,7 @@ export function insertFormula(editor: Editor, type: 'mathInline' | 'mathBlock', 
 
 export const math: Feature = {
   name: 'math',
-  extensions: [InlineMath, BlockMath, ZoneKeys],
+  extensions: [InlineMath, BlockMath, FormulaKeys, ZoneKeys],
   nodes: {
     mathInline: (node, ctx) => `$${toTypst(node.attrs?.latex ?? '', ctx)}$`,
     mathBlock(node, ctx) {

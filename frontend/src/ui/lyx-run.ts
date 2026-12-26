@@ -1,11 +1,11 @@
 // Does what a LyX shortcut says: one LyX command after another, in a formula or in the text.
 import type { Editor } from '@tiptap/core';
-import type { MathfieldElement } from 'mathlive';
 import { fullPreamble } from '../core/defaults.ts';
 import type { Action } from '../core/feature.ts';
 import { delimiters, foldScripts, insertTemplate, readAligned, splitAtRelation, writeAligned } from '../core/lyx-insert.ts';
 import { stepsOf } from '../core/lyx-files.ts';
 import { parseMacros } from '../core/macros.ts';
+import type { MathField, Place } from '../math/field.ts';
 import { state } from '../core/state.ts';
 import { ENVIRONMENTS } from '../features/environments.ts';
 import { insertFormula } from '../features/math.ts';
@@ -23,25 +23,10 @@ const HEX: Record<string, string> = {
 };
 const HEADINGS: Record<string, number> = { part: 1, chapter: 1, section: 1, subsection: 2, subsubsection: 3, paragraph: 4, subparagraph: 4 };
 
-interface Atom { type: string; parent?: Atom; parentBranch?: unknown }
-interface Model { position: number; atoms: Atom[] }
-const modelOf = (field: MathfieldElement) => (field as unknown as { _mathfield: { model: Model } })._mathfield.model;
-const atTop = (field: MathfieldElement) => { const model = modelOf(field); const atom = model.atoms[model.position]; return !atom?.parent || atom.parent.type === 'root'; };
-
-/** Where the parts of the thing around a place begin, and which of them the place is in. */
-function cellsAround(field: MathfieldElement, position = field.position): { starts: number[]; at: number } {
-  const { atoms } = modelOf(field);
-  const here = atoms[position];
-  const parent = here?.parent;
-  if (!parent || parent.type === 'root') return { starts: [], at: -1 };
-  const starts = atoms.flatMap((atom, at) => (atom.type === 'first' && atom.parent === parent ? [at] : []));
-  return { starts, at: starts.findIndex((start) => String(atoms[start]!.parentBranch) === String(here.parentBranch)) };
-}
-function toCell(field: MathfieldElement, by: number): boolean {
-  const { starts, at } = cellsAround(field);
-  const next = at < 0 ? undefined : starts[at + by];
-  if (next !== undefined) field.position = next;
-  return next !== undefined;
+/** Into the first part of what is at a place. */
+function goInto(field: MathField, { cell, index }: Place) {
+  const part = cell.atoms.slice(index).find((atom) => atom.cells.length)?.cells[0];
+  if (part) field.go(part, 0);
 }
 
 type Where = { editor: Editor; actions: Action[] };
@@ -169,7 +154,7 @@ export async function runLyx(command: string, where: Where): Promise<void> {
   let clip = '';
   let kept = '';
   /** Where the last insertion began, while the cursor is behind it. In LyX it is still inside. */
-  let inserted: number | null = null;
+  let inserted: Place | null = null;
   /** The last insertion was one of the user's commands, written out: its first empty part is already chosen. */
   let writtenOut = false;
 
@@ -179,17 +164,18 @@ export async function runLyx(command: string, where: Where): Promise<void> {
     if (!await until(() => !!activeField() && activeField() !== before)) throw new Error('The formula could not be opened');
     await nextFrame();
   };
-  const insert = async (field: MathfieldElement, template: string) => {
-    if (field.mode === 'text') field.executeCommand(['switchMode', 'math']);
-    const { ranges } = field.selection;
-    const start = Math.min(...ranges.flat());
-    const selected = !field.selectionIsCollapsed;
+  const insert = async (field: MathField, template: string) => {
+    if (field.pending !== null) field.finish();
+    if (field.mode === 'text') field.out();
+    const { selected } = field;
+    const { cell, from } = field.range();
+    const start = { cell, index: from };
     const structured = /[{^_]|\\left/.test(template);
-    field.insert(template, { format: 'latex', focus: true, selectionMode: 'placeholder' });
+    field.insert(template);
     await nextFrame();
-    const waiting = !field.selectionIsCollapsed || (template.includes('#?') || (!selected && template.includes('#0')));
+    const waiting = template.includes('#?') || (!selected && template.includes('#0'));
     inserted = structured && !waiting ? start : null;
-    return { selected, start, structured };
+    return { selected, start };
   };
 
   const steps = foldScripts(stepsOf(command));
@@ -205,30 +191,28 @@ export async function runLyx(command: string, where: Where): Promise<void> {
       field = activeField()!;
       if (name === 'math-mode') continue;
     }
-    const run = (action: string) => field!.executeCommand(action as 'moveUp');
     /** Before moving about: into the first part of what was just inserted, where LyX has its cursor. */
-    const enter = () => { if (inserted !== null) field!.position = inserted + 1; inserted = null; };
-    const top = () => atTop(field!);
+    const enter = () => { if (inserted) goInto(field!, inserted); inserted = null; };
+    const top = () => field!.atTop;
 
     if (name === 'kern-remember') { kept = field.value; continue; }
-    if (name === 'kern-recall') { field.insert(kept, { format: 'latex', selectionMode: 'after' }); continue; }
+    if (name === 'kern-recall') { field.insert(kept, true); continue; }
     if (name === 'kern-repeat') {
       const rows = readAligned(field.value) ?? readAligned(`\\begin{aligned}${splitAtRelation(field.value)}\\end{aligned}`);
       const last = rows?.at(-1);
       if (!rows || !last) continue;
       rows.push(given === 'whole' ? [...last] : last.map((cell, at) => (at === last.length - 1 ? cell : '{}')));
-      field.value = writeAligned(rows);
-      field.dispatchEvent(new Event('input'));
-      await nextFrame();
-      field.position = field.lastOffset - 1;
+      field.replace(writeAligned(rows));
+      const end = field.root.atoms[0]!.cells.at(-1)!;
+      field.go(end, end.atoms.length);
       continue;
     }
     if (name === 'math-template') { await insert(field, given); continue; }
-    if (name === 'math-insert' && given === '^') { run('moveToSuperscript'); continue; }
+    if (name === 'math-insert' && given === '^') { field.toScript(true); continue; }
     if (name === 'math-insert' || name === 'math-delim') {
       const preamble = fullPreamble(state.settings);
       const font = /^\\(math[a-z]+|boldsymbol|bm)(\{\s*\})?$/.exec(given)?.[1];
-      if (name === 'math-insert' && font && field.selectionIsCollapsed && startFont(field, font)) continue;
+      if (name === 'math-insert' && font && startFont(field, font)) continue;
       const macro = /^\\[A-Za-z]+$/.test(given) ? parseMacros(preamble).get(given.slice(1)) : undefined;
       writtenOut = !!macro?.args || /^\\(nicefrac|cancelto)$/.test(given);
       let template = name === 'math-delim' ? delimiters(given) : insertTemplate(given, preamble, (own) => partsOf(own, preamble));
@@ -247,14 +231,13 @@ export async function runLyx(command: string, where: Where): Promise<void> {
       else if (name === 'math-insert' && steps[i + 1] === 'kern-scripts') { template += '_{#?}^{#?}'; i++; }
       else if (name === 'math-insert' && steps[i + 1] === 'math-subscript' && !template.includes('#')) { template += '_{#?}'; i++; }
       const { selected, start } = await insert(field, template);
-      if (after && !selected) run('moveToNextPlaceholder');
+      if (after && !selected) field.nextEmpty();
       // LyX is in the first part of the new thing; here the first empty one is chosen, which matters only if the cursor moves on.
       if (!writtenOut && /^(cell|char|line|up|down)/.test(steps[i + 1] ?? '') && /[{&]/.test(template)) {
         inserted = null;
         // For LyX, what carries a script is a part of its own.
         const script = steps[i + 1] === 'cell-forward' && /^(\\[A-Za-z]+|[A-Za-z])[_^]/.test(template);
-        const inScript = modelOf(field).atoms.findIndex((atom, at) => at > start && atom.type === 'first' && /^su(b|per)script$/.test(String(atom.parentBranch)));
-        field.position = script && inScript > 0 ? inScript : start + 1;
+        goInto(field, start);
         if (script) i++;
       }
       continue;
@@ -267,36 +250,35 @@ export async function runLyx(command: string, where: Where): Promise<void> {
       const back = /left|backward|begin/.test(way);
       if (!extend || unit === 'char') enter(); else inserted = null;
       if (unit === 'line') {
-        const before = field.position;
-        run(extend ? (back ? 'extendToGroupStart' : 'extendToGroupEnd') : back ? 'moveToGroupStart' : 'moveToGroupEnd');
-        if (!extend && field.position === before && !top()) run(back ? 'moveBeforeParent' : 'moveAfterParent');
-      } else if (unit === 'word') run(extend ? (back ? 'extendToPreviousWord' : 'extendToNextWord') : back ? 'moveToPreviousWord' : 'moveToNextWord');
-      else run(extend ? (back ? 'extendSelectionBackward' : 'extendSelectionForward') : back ? 'moveToPreviousChar' : 'moveToNextChar');
+        const edge = back ? 0 : field.cell.atoms.length;
+        if (!extend && field.index === edge && !top()) field.out(back); else field.go(field.cell, edge, !!extend);
+      } else if (unit === 'word') field.word(back, !!extend);
+      else field.step(back, !!extend);
       await nextFrame();
       continue;
     }
     if (name === 'cell-forward' || name === 'cell-backward') {
       enter();
-      if (!toCell(field, name === 'cell-forward' ? 1 : -1) && !top()) run(name === 'cell-forward' ? 'moveAfterParent' : 'moveBeforeParent');
+      if (!field.toPart(name === 'cell-forward' ? 1 : -1, false)) field.out(name === 'cell-backward');
       await nextFrame();
       continue;
     }
     switch (name) {
       case 'escape':
-        if (inserted !== null) { inserted = null; if (!field.selectionIsCollapsed) field.position = field.selection.ranges.at(-1)![1]; }
-        else if (!field.selectionIsCollapsed && top() && steps[i - 1]?.startsWith('textstyle')) { field.position = Math.max(...field.selection.ranges.flat()); startFont(field, ''); }
+        if (inserted) { inserted = null; if (field.selected) field.go(field.range().cell, field.range().to); }
+        else if (field.selected && top() && steps[i - 1]?.startsWith('textstyle')) field.go(field.range().cell, field.range().to);
         else if (top()) { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); await until(() => activeField() !== field); }
-        else run('moveAfterParent');
+        else field.out();
         break;
-      case 'math-superscript': inserted = null; run('moveToSuperscript'); break;
-      case 'math-subscript': inserted = null; run('moveToSubscript'); break;
+      case 'math-superscript': inserted = null; field.toScript(true); break;
+      case 'math-subscript': inserted = null; field.toScript(false); break;
       case 'kern-scripts': inserted = null; await insert(field, '_{#?}^{#?}'); break;
       case 'math-matrix': {
         const [rows = 2, columns = 2] = given.split(/\s+/).map(Number);
         await insert(field, `\\begin{pmatrix}${Array(columns || 2).fill(Array(rows || 2).fill('#?').join(' & ')).join('\\\\ ')}\\end{pmatrix}`);
         break;
       }
-      case 'math-space': case 'space-insert': field.insert('\\ ', { format: 'latex' }); break;
+      case 'math-space': case 'space-insert': field.insert('\\ '); break;
       case 'math-mode': break;
       case 'math-display': {
         // By itself it displays this formula; as a step of something longer, it begins another.
@@ -307,7 +289,8 @@ export async function runLyx(command: string, where: Where): Promise<void> {
           const latex = field.value;
           editor.commands.deleteRange({ from: place, to: place + 1 });
           await openFormula('mathBlock', latex);
-          activeField()!.position = activeField()!.lastOffset;
+          const now = activeField()!;
+          now.go(now.root, now.root.atoms.length);
         } else {
           field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
           await until(() => activeField() !== field);
@@ -319,61 +302,50 @@ export async function runLyx(command: string, where: Where): Promise<void> {
         if (!/\\begin\{/.test(field.value)) {
           if (name === 'tabular-feature' && given.startsWith('delete')) break;
           const kind = given.startsWith('gather') ? 'gathered' : 'aligned';
-          field.value = `\\begin{${kind}}${kind === 'aligned' ? splitAtRelation(field.value) : field.value || '\\placeholder{}'}\\end{${kind}}`;
-          field.dispatchEvent(new Event('input'));
-          await nextFrame();
+          field.replace(`\\begin{${kind}}${kind === 'aligned' ? splitAtRelation(field.value) : field.value || '\\placeholder{}'}\\end{${kind}}`);
           // LyX stays in the first column when it makes columns; to go on in a new row it does not matter.
-          const second = cellsAround(field, 1).starts[1];
-          field.position = second ? second - 1 : field.lastOffset - 1;
+          const first = field.root.atoms[0]!.cells[0]!;
+          field.go(first, first.atoms.length);
         }
-        if (name === 'newline-insert') run('addRowAfter');
+        if (name === 'newline-insert') field.addRow();
         else if (given === 'append-column' && steps.length > 1) {
           // LyX stays where it is.
-          const { starts, at } = cellsAround(field);
-          const rows = readAligned(field.value);
-          const columns = rows?.[0]?.length ?? Math.max(1, Math.round(starts.length / field.value.split('\\\\').length));
-          // The formula editor itself stops at two columns here.
-          if (rows) {
-            field.value = writeAligned(rows.map((row) => [...row.slice(0, at % columns + 1), '', ...row.slice(at % columns + 1)]));
-            field.dispatchEvent(new Event('input'));
-          } else run('addColumnAfter');
-          await nextFrame();
-          field.position = cellsAround(field).starts[at + Math.floor(at / columns)] ?? field.position;
-        } else if (name === 'tabular-feature') run({ 'append-row': 'addRowAfter', 'append-column': 'addColumnAfter', 'delete-row': 'removeRow', 'delete-column': 'removeColumn' }[given] ?? 'moveToNextPlaceholder');
+          const { at, atom } = field.arrayHere() ?? {};
+          const columns = atom?.columns ?? 1;
+          field.addColumn();
+          if (atom) field.go(atom.cells[at! + Math.floor(at! / columns)]!, 0);
+        } else if (name === 'tabular-feature') { if (given === 'append-row') field.addRow(); else if (given === 'append-column') field.addColumn(); else if (given === 'delete-row') field.removeRow(); else if (given === 'delete-column') field.removeColumn(); }
         break;
       }
       case 'up': case 'down': {
-        const before = field.position;
-        run(name === 'up' ? 'moveUp' : 'moveDown');
-        // Between two parts that are not one above the other for the formula editor.
-        if (field.position === before && !top()) toCell(field, name === 'up' ? -1 : 1);
+        field.vertical(name === 'up');
         break;
       }
       case 'copy': case 'cut': {
-        clip = field.getValue(field.selection, 'latex');
+        clip = field.getValue(field.selection);
         if (steps.length === 1) document.execCommand(name);
-        else if (name === 'cut' && !field.selectionIsCollapsed) run('deleteBackward');
+        else if (name === 'cut' && field.selected) field.backspace();
         break;
       }
-      case 'paste': if (steps.length === 1) document.execCommand('paste'); else field.insert(clip, { format: 'latex', selectionMode: 'after' }); break;
+      case 'paste': if (steps.length === 1) document.execCommand('paste'); else field.insert(clip, true); break;
       // All of what is there, also if it has parts.
-      case 'char-delete-backward': if (steps.length > 1 && field.selectionIsCollapsed) run('extendSelectionBackward'); run('deleteBackward'); break;
-      case 'char-delete-forward': run('deleteForward'); break;
-      case 'word-delete-backward': run('deletePreviousWord'); break;
-      case 'word-delete-forward': run('deleteNextWord'); break;
-      case 'line-delete-forward': run('deleteToGroupEnd'); break;
-      case 'self-insert': field.insert(given, { format: 'latex' }); break;
-      case 'undo': case 'redo': run(name); break;
+      case 'char-delete-backward': if (steps.length > 1 && !field.selected) field.step(true, true); field.backspace(); break;
+      case 'char-delete-forward': field.delete(); break;
+      case 'word-delete-backward': field.deleteTo(() => field.word(true, true)); break;
+      case 'word-delete-forward': field.deleteTo(() => field.word(false, true)); break;
+      case 'line-delete-forward': field.deleteTo(() => field.go(field.cell, field.cell.atoms.length, true)); break;
+      case 'self-insert': field.insert(given); break;
+      case 'undo': case 'redo': field.history(name); break;
       case 'textstyle-update': case 'textstyle-apply': {
         const color = /(?:^|\s)color\s*(\w+)/.exec(given)?.[1];
         const bold = /(?:^|\s)series (1|bold)/.test(given);
         const colour = color && (COLOURS[+color] ?? color);
-        const styles = { ...(color ? { color: colour ? HEX[colour]! : 'none' } : {}), ...(bold ? { variantStyle: 'bold' as const } : {}) };
-        field.applyStyle(styles, { operation: 'set' });
+        if (color) field.dress(colour && HEX[colour] ? `\\textcolor{${HEX[colour]}}{#0}` : '');
+        if (bold) field.dress('\\boldsymbol{#0}');
         break;
       }
-      case 'font-bold': field.applyStyle({ variantStyle: 'bold' }); break;
-      case 'font-ital': field.applyStyle({ variantStyle: 'italic' }); break;
+      case 'font-bold': field.dress('\\boldsymbol{#0}'); break;
+      case 'font-ital': field.dress('\\mathit{#0}'); break;
       default:
         // Something of the text: behind the formula.
         if (!/^(inset-settings|language|depth-.*|layout|paragraph-params|label-insert)$/.test(name)) {
