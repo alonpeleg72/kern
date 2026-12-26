@@ -59,6 +59,7 @@ npm run dist        # make the installer
 | 0.5 | Desktop app, offline drawing, Hebrew italics | `backend/`, `assets/` |
 | 0.6 | English without switching; all of LaTeX; opening `.typ`; more Typst packages; recovery files; views; dark theme | `core/`, `backend/latex/`, `assets/` |
 | 1.0 | 30 languages, detected; LyX shortcut and macro files; commands without a backslash, accepted with Tab | `core/languages.ts`, `core/lyx-files.ts`, `core/words.ts`, `ui/` |
+| 1.1 | Three ways to show the name of a theorem or proof | `environments.ts` |
 
 ## Naming a theorem or proof
 
