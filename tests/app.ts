@@ -68,10 +68,12 @@ export const until = async (what: string, test: () => boolean) => {
   for (const end = Date.now() + 8_000; !test(); await new Promise((resolve) => setTimeout(resolve, 100))) assert.ok(Date.now() < end, `Waited in vain: ${what}`);
 };
 
+/** For a whole test. Intel Macs are slow; each step in it has the same time everywhere. */
+const LIMIT = process.platform === 'darwin' && process.arch === 'x64' ? 240_000 : 75_000;
 /** Runs a test and cleans up, whatever happens. */
 export async function run(test: () => Promise<void>, current: () => { app: ElectronApplication; errors: string[] }) {
   // If something hangs, say so instead of waiting for ever.
-  const limit = setTimeout(() => { console.error('Took too long'); for (const pid of pids.values()) try { process.kill(pid); } catch { /* ended */ } process.exit(1); }, 75_000);
+  const limit = setTimeout(() => { console.error('Took too long'); for (const pid of pids.values()) try { process.kill(pid); } catch { /* ended */ } process.exit(1); }, LIMIT);
   try {
     await test();
     console.log('All good');
