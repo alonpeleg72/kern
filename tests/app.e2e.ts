@@ -141,27 +141,32 @@ await run(async () => {
     assert.equal(await native(), 'dark');
   });
   await step('formulas are typed as in LyX, and show where one is', async () => {
-    const formula = async (type: () => Promise<void>) => {
+    const formula = async (type: () => Promise<void>, expected: [value: string, marks: string]) => {
       await page.locator('.tiptap').press(END);
       await page.keyboard.press('ControlOrMeta+m');
       await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
       await type();
       await page.waitForTimeout(150);
-      const value = await page.evaluate(() => (document.activeElement as unknown as { value: string }).value);
-      const marks = await page.locator('.math-marks span').evaluateAll((spans) => spans.map((span) => span.className).join());
+      const now = async () => [
+        await page.evaluate(() => (document.activeElement as unknown as { value: string }).value),
+        await page.locator('.math-marks span').evaluateAll((spans) => spans.map((span) => span.className).join()),
+      ];
+      // The marks follow the formula's drawing, which can take a slow computer longer.
+      let found = await now();
+      for (let i = 0; i < 50 && found.join() !== expected.join(); i++) { await page.waitForTimeout(100); found = await now(); }
+      assert.deepEqual(found, expected);
       await page.keyboard.press('Enter');
-      return [value, marks];
     };
     const keys = page.keyboard;
     const command = async (name: string) => { await keys.type(name); await keys.press('Space'); };
-    assert.deepEqual(await formula(async () => { await command('\\sqrt'); await keys.type('x+1'); }), ['\\sqrt{x+1}', 'here']);
-    assert.deepEqual(await formula(async () => { await command('\\sqrt'); await keys.type('1/y'); }), ['\\sqrt{\\frac{1}{y}}', 'here,outer']);
-    assert.deepEqual(await formula(async () => { await command('\\sqrt'); await command('x'); await keys.type('+1'); }), ['\\sqrt{x}+1', '']);
-    assert.deepEqual(await formula(async () => { await command('\\frac'); await keys.type('a'); await keys.press('Tab'); await command('b'); await keys.type('c'); }), ['\\frac{a}{b}c', '']);
-    assert.deepEqual(await formula(async () => { await command('x^'); await keys.type('+1'); }), ['x^{\\placeholder{}}+1', '']);
-    assert.deepEqual(await formula(async () => { await command('\\in\\mathcal'); await command('F'); await command('\\mathbb'); await command('R'); await keys.type('f()'); }), ['\\in\\mathcal{F}\\mathbb{R}f\\left(\\right)', '']);
-    assert.deepEqual(await formula(async () => { await command('\\text'); await keys.type('if so'); await keys.press('Enter'); await keys.type('y'); }), ['\\text{if so}y', '']);
-    assert.deepEqual(await formula(async () => { await keys.press('Alt+m'); await keys.press('s'); await keys.press('Alt+m'); await keys.press('g'); await keys.press('a'); }), ['\\sqrt{\\alpha}', 'here']);
+    await formula(async () => { await command('\\sqrt'); await keys.type('x+1'); }, ['\\sqrt{x+1}', 'here']);
+    await formula(async () => { await command('\\sqrt'); await keys.type('1/y'); }, ['\\sqrt{\\frac{1}{y}}', 'here,outer']);
+    await formula(async () => { await command('\\sqrt'); await command('x'); await keys.type('+1'); }, ['\\sqrt{x}+1', '']);
+    await formula(async () => { await command('\\frac'); await keys.type('a'); await keys.press('Tab'); await command('b'); await keys.type('c'); }, ['\\frac{a}{b}c', '']);
+    await formula(async () => { await command('x^'); await keys.type('+1'); }, ['x^{\\placeholder{}}+1', '']);
+    await formula(async () => { await command('\\in\\mathcal'); await command('F'); await command('\\mathbb'); await command('R'); await keys.type('f()'); }, ['\\in\\mathcal{F}\\mathbb{R}f\\left(\\right)', '']);
+    await formula(async () => { await command('\\text'); await keys.type('if so'); await keys.press('Enter'); await keys.type('y'); }, ['\\text{if so}y', '']);
+    await formula(async () => { await keys.press('Alt+m'); await keys.press('s'); await keys.press('Alt+m'); await keys.press('g'); await keys.press('a'); }, ['\\sqrt{\\alpha}', 'here']);
   });
   await step('commands without a backslash', async () => {
     const formula = async (typed: string, then: string[] = []) => {
