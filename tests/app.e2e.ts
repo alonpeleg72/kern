@@ -272,10 +272,12 @@ await run(async () => {
     await scrollLine('center');
     await line.click();
     const top = async () => (await line.boundingBox())!.y;
+    const where = async () => `line ${await top()}, ${await page.evaluate(() => { const desk = document.querySelector('.desk')!; const { top, height } = desk.getBoundingClientRect(); return `desk ${top}+${height}, scrolled ${desk.scrollTop} of ${desk.scrollHeight - desk.clientHeight}, cursor in ${getSelection()?.anchorNode?.textContent}`; })}`;
     const place = await top();
+    const before5 = await where();
     await zoomTo(5);
     assert.deepEqual([await shown(), await size()], ['200%', 2]);
-    assert.ok(Math.abs(await top() - place) < 20, 'the line with the cursor stays where it was');
+    assert.ok(Math.abs(await top() - place) < 20, `the line with the cursor stays where it was: ${before5} → ${await where()}`);
     assert.ok(await page.evaluate(() => { const desk = document.querySelector('.desk')!; return desk.scrollWidth <= desk.clientWidth; }), 'the text is broken to fit');
     const height = await page.evaluate(() => innerHeight);
     // At the edge of a small window it moves as far as it takes to be seen.

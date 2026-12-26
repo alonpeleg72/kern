@@ -82,7 +82,13 @@ export async function run(test: () => Promise<void>, current: () => { app: Elect
     process.exitCode = 1;
   } finally {
     const { app } = current();
-    await Promise.race([app.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 5_000))]);
+    // With unsaved changes the app asks about them, and would wait for an answer for ever.
+    const ended = answerDialogs(app, { box: 1 }).catch(() => {}).then(() => app.close()).then(() => true, () => true);
+    if (!await Promise.race([ended, new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000))])) {
+      console.error('The app did not close');
+      process.exitCode = 1;
+      try { process.kill(pids.get(app)!, 'SIGKILL'); } catch { /* ended after all */ }
+    }
     clearTimeout(limit);
     try { rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* still held by Windows: a temporary folder */ }
   }
