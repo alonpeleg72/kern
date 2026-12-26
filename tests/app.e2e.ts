@@ -202,6 +202,59 @@ await run(async () => {
     await page.keyboard.press('Enter');
     await page.locator('.math-hint:visible').waitFor({ state: 'detached' });
   });
+  await step('commands around what is selected, and Ctrl+A by zones', async () => {
+    const press = async (keys: string[]) => { for (const key of keys) await (key.startsWith('=') ? page.keyboard.type(key.slice(1)) : page.keyboard.press(key)); await page.waitForTimeout(80); };
+    const formula = async (...keys: string[]) => {
+      await page.locator('.tiptap').press(END);
+      await page.keyboard.press('ControlOrMeta+m');
+      await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
+      await press(keys);
+      return inFormula();
+    };
+    const inFormula = () => page.evaluate(() => { const field = document.activeElement as any; return [field.value, field.getValue(field.selection)]; });
+    const selected = ['=a+b', 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft'];
+    for (const [keys, expected] of [
+      [['=\\overbrace', 'Space'], '\\overbrace{a+b}'], [['=\\overbrace', 'Tab'], '\\overbrace{a+b}'], [['=overbrace', 'Tab'], '\\overbrace{a+b}'],
+      [['=\\frac', 'Space', '=c'], '\\frac{a+b}{c}'], [['=\\mathbf', 'Space'], '\\mathbf{a+b}'], [['=\\overbrc', 'Backspace', '=ace', 'Space'], '\\overbrace{a+b}'],
+      // Given up or taken back, nothing is lost; what has no part to hold it replaces it.
+      [['=\\over', 'Escape'], 'a+b'], [['=\\', 'Backspace'], 'a+b'], [['=overbrace', 'Tab', 'ControlOrMeta+z'], 'a+b'], [['=\\alpha', 'Space'], '\\alpha'], [['=x+sqrt', 'Tab', '=y'], 'x+\\sqrt{y}'],
+    ] as const) {
+      assert.equal((await formula(...selected, ...keys))[0], expected, keys.join(' '));
+      await page.keyboard.press('Enter');
+    }
+    // A typing mistake in the first command of a formula can be corrected.
+    assert.equal((await formula('=\\alpk', 'Backspace', '=ha', 'Space'))[0], '\\alpha');
+    await page.keyboard.press('Enter');
+
+    await formula('=1+', '=\\frac', 'Space', '=2+', '=\\sqrt', 'Space', '=x+1');
+    for (const zone of ['x+1', '2+\\sqrt{x+1}', '1+\\frac{2+\\sqrt{x+1}}{\\placeholder{}}']) {
+      await press(['ControlOrMeta+a']);
+      assert.equal((await inFormula())[1], zone);
+    }
+    await page.keyboard.press('Enter');
+    // Out of the formula, through what it is in, to the whole document.
+    const before = await page.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap') as any;
+      const json = editor.getJSON();
+      const text = (words: string) => ({ type: 'paragraph', content: [{ type: 'text', text: words }] });
+      editor.commands.setContent({ type: 'doc', content: [text('before'), { type: 'box', content: [text('one'), { type: 'paragraph', content: [{ type: 'mathInline', attrs: { latex: 'x' } }, { type: 'text', text: 'two' }] }] },
+        { type: 'table', content: [1, 2].map((row) => ({ type: 'tableRow', content: ['a', 'b'].map((column) => ({ type: 'tableCell', content: [text(column + row)] })) })) }, text('after')] });
+      return json;
+    });
+    const inText = () => page.evaluate(() => { const { state } = (document.querySelector('.tiptap') as any).editor; return document.querySelectorAll('.selectedCell').length || state.doc.textBetween(state.selection.from, state.selection.to, '/'); });
+    const everything = 'before/one/two/a1/b1/a2/b2/after';
+    for (const [place, ...zones] of [['one', 'one/two', everything], ['a2', 'a2', 4, everything], ['after', everything, everything]] as const) {
+      await page.locator('.tiptap p', { hasText: place }).click();
+      for (const zone of zones) { await press(['ControlOrMeta+a']); assert.equal(await inText(), zone, place); }
+    }
+    await page.locator('.tiptap .math-inline').click();
+    await page.waitForFunction(() => document.activeElement?.tagName === 'MATH-FIELD');
+    await press(['ControlOrMeta+a']);
+    assert.equal((await inFormula())[1], 'x');
+    await press(['ControlOrMeta+a']);
+    assert.equal(await inText(), 'one/two');
+    await page.evaluate((json) => { (document.querySelector('.tiptap') as any).editor.commands.setContent(json); }, before);
+  });
   await step('LyX files dropped on the window: shortcuts and macros', async () => {
     const bind = String.raw`Format 5
 \bind "C-S-parenleft" "math-delim ( )"
@@ -315,6 +368,8 @@ await run(async () => {
       assert.equal(await page.locator('.paper').getAttribute('dir'), dir);
       if (process.env.SHOT) { await status(page, /page/); await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT.replace('.png', `-${name}.png`) }); }
     }
+    // First the theorem, then everything.
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Hello world.');
     await page.waitForFunction(() => document.querySelector('.source')!.textContent!.includes('Hello world'));

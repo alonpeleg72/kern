@@ -60,6 +60,7 @@ npm run dist        # make the installer
 | 0.6 | English without switching; all of LaTeX; opening `.typ`; more Typst packages; recovery files; views; dark theme | `core/`, `backend/latex/`, `assets/` |
 | 1.0 | 30 languages, detected; LyX shortcut and macro files; commands without a backslash, accepted with Tab | `core/languages.ts`, `core/lyx-files.ts`, `core/words.ts`, `ui/` |
 | 1.1 | Three ways to show the name of a theorem or proof | `environments.ts` |
+| 1.2 | Commands go around the selection; Ctrl+A selects zone by zone | `ui/math-keys.ts`, `ui/select-zone.ts` |
 
 ## Naming a theorem or proof
 
@@ -103,6 +104,10 @@ root, U sum, I integral, G and a letter for Greek); **Shortcuts** lists them all
   part, the arrow keys go there without converting.
 - Backspace or Ctrl+Z right after a conversion brings the letters back.
 - `\sqrt` and Space still works.
+- With something selected, a command goes around it: select `a+b`, type `\overbrace` and Space, or `overbrace` and Tab. Escape
+  brings back what was selected.
+- **Ctrl+A** selects the part you are in, such as what is under a root. Again, the part around that; then the formula, the
+  theorem or cell it is in, and in the end the whole document.
 
 ## Your preamble and defaults, everywhere
 

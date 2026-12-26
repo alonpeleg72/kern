@@ -8,6 +8,7 @@ import { expandMacros, parseMacros } from '../core/macros.ts';
 import { drawMath } from '../core/mathjax.ts';
 import { state } from '../core/state.ts';
 import { commandParts, meaningOf, type Meaning } from '../core/words.ts';
+import { insertTemplate } from '../core/lyx-insert.ts';
 import { h } from './dom.ts';
 
 /** #0 is what is selected, or an empty part; #? an empty part. By place on the keyboard, for Hebrew layouts. */
@@ -65,8 +66,50 @@ export function createMathKeys(field: MathfieldElement) {
 
   const typedCommand = () => internals().model.atoms.filter(({ type, isSuggestion }) => type === 'latex' && !isSuggestion).map(({ value }) => value).join('');
 
-  function finishCommand(): boolean {
-    const typed = typedCommand();
+  // --- A name typed over a selection is put around it, as in LyX ---
+  /** What was selected when the name was begun, and where the name begins. */
+  let held: { latex: string; start: number; before: string; at: number } | null = null;
+
+  /** Before a key does what it does. */
+  function hold(event: KeyboardEvent) {
+    if (/^(Shift|CapsLock)$/.test(event.key)) return;
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (plain && field.mode === 'math' && !field.selectionIsCollapsed && /^[A-Za-z\\]$/.test(event.key)) {
+      const latex = field.getValue(field.selection, 'latex');
+      const places = field.selection.ranges.flat();
+      held = /^\s*(\\placeholder\{\}\s*)?$/.test(latex) ? null : { latex, start: Math.min(...places), before: field.value, at: Math.max(...places) };
+      // The editor does not begin a command while something is selected.
+      if (event.key === '\\') { field.executeCommand('deleteBackward'); if (held) held.start = field.position; }
+      return;
+    }
+    if (!held || field.mode === 'latex') return;
+    // Still at the name? Correcting it is fine.
+    const goesOn = plain && (/^[A-Za-z.]$/.test(event.key) || event.key === 'Tab' || (event.key === 'Backspace' && field.position > held.start + 1));
+    if (!goesOn) held = null;
+  }
+
+  /** The template with what was selected in its first part. */
+  const around = (template: string, latex: string) => template.replace(template.includes('#0') ? '#0' : '#?', () => latex);
+
+  function wrap(template: string) {
+    const { latex, before, at } = held!;
+    held = null;
+    insert(around(template, latex));
+    last = { value: field.value, position: field.position, before, at };
+  }
+
+  function finishCommand(typed = typedCommand()): boolean {
+    if (held) {
+      const name = typed.slice(1);
+      const preamble = fullPreamble(state.settings);
+      const template = FONTS[name] ? `${typed}{#0}` : /^[A-Za-z]+$/.test(name) && isKnown(typed, preamble) ? insertTemplate(typed, preamble, (one) => partsOf(one, preamble)) : '';
+      if (/#[0?]/.test(template)) {
+        field.executeCommand(['complete', 'reject']);
+        wrap(template);
+        return true;
+      }
+      held = null;
+    }
     const style = FONTS[typed.slice(1)];
     if (style) {
       field.executeCommand(['complete', 'reject']);
@@ -88,7 +131,7 @@ export function createMathKeys(field: MathfieldElement) {
   /** Words the user took back stay letters. By their last letter. */
   const letters = new WeakSet<LatexAtom>();
   /** The last word that became something, to take it back. */
-  let last: { value: string; position: number; before: string; at: number } | null = null;
+  let last: { value: string; position: number; before: string; at: number; word?: boolean } | null = null;
 
   /** Whether a letter was given a font; the editor marks ordinary ones "normal". */
   const inFont = ({ style }: LatexAtom) => Object.entries(style ?? {}).some(([key, value]) => /^variant/.test(key) && value && value !== 'normal');
@@ -113,6 +156,7 @@ export function createMathKeys(field: MathfieldElement) {
     const word = wordHere();
     const { atoms, position } = internals().model;
     if (!word || letters.has(atoms[position]!)) return null;
+    if (held && position - word.length !== held.start) held = null;
     const meaning = meaningOf(word, fullPreamble(state.settings));
     return meaning && { word, meaning };
   }
@@ -124,9 +168,14 @@ export function createMathKeys(field: MathfieldElement) {
     const before = field.value;
     const at = field.position;
     for (let i = 0; i < found.word.length; i++) field.executeCommand('deleteBackward');
+    if (held) {
+      const template = 'font' in found.meaning ? `\\${found.meaning.font}{#0}` : found.meaning.template;
+      if (/#[0?]/.test(template)) { wrap(template); return true; }
+      held = null;
+    }
     if ('font' in found.meaning) startFont(field, found.meaning.font);
     else insert(found.meaning.template);
-    last = { value: field.value, position: field.position, before, at };
+    last = { value: field.value, position: field.position, before, at, word: true };
     return true;
   }
 
@@ -138,7 +187,8 @@ export function createMathKeys(field: MathfieldElement) {
     field.setValue(undo.before);
     field.position = undo.at;
     const atom = internals().model.atoms[undo.at];
-    if (atom) letters.add(atom);
+    // What was selected is whole again; otherwise the letters stay letters.
+    if (atom && undo.word) letters.add(atom);
     field.dispatchEvent(new Event('input'));
     return true;
   }
@@ -168,7 +218,8 @@ export function createMathKeys(field: MathfieldElement) {
     hint.hidden = !place;
     if (!found || !place) return;
     if (hint.parentElement !== field.parentElement) field.parentElement!.append(hint);
-    const latex = 'font' in found.meaning ? `\\${found.meaning.font}{ABC}` : found.meaning.template.replace(/#[0?]/g, '{\\square}');
+    const shown = 'font' in found.meaning ? `\\${found.meaning.font}{${held ? '#0' : 'ABC'}}` : found.meaning.template;
+    const latex = (held ? around(shown, held.latex) : shown).replace(/#[0?]/g, '{\\square}');
     try {
       const { svg, height } = drawMath(normalizeLatex(expandMacros(latex, parseMacros(fullPreamble(state.settings)))), false, state.settings.hebrewFont);
       hint.replaceChildren(h('img', { alt: '', src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, style: `height:${height}em` }), h('kbd', {}, 'Tab'));
@@ -209,6 +260,23 @@ export function createMathKeys(field: MathfieldElement) {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyZ' && takeBack()) return true;
     if (!event.ctrlKey && !event.metaKey && !event.altKey && wordKey(event)) return true;
+    hold(event);
+    if (field.mode === 'latex' && held && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      // Given up: what was selected comes back.
+      if (event.key === 'Escape' || (event.key === 'Backspace' && typedCommand().length <= 1)) {
+        const { before, at } = held;
+        held = null;
+        field.executeCommand(['complete', 'reject']);
+        field.setValue(before);
+        field.position = at;
+        field.dispatchEvent(new Event('input'));
+        return true;
+      }
+      if (event.key === 'Tab') {
+        const suggested = internals().model.atoms.filter(({ type }) => type === 'latex').map(({ value }) => value).join('');
+        return finishCommand(isKnown(typedCommand(), fullPreamble(state.settings)) ? typedCommand() : suggested);
+      }
+    }
     // A new \ ends the command before it.
     if (field.mode === 'latex' && event.key === '\\' && /^\\[a-zA-Z]+$/.test(typedCommand())) { finishCommand(); return false; }
     if (field.mode === 'latex' && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === ' ' || event.key === 'Enter')) return finishCommand();

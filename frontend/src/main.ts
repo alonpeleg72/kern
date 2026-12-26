@@ -127,6 +127,7 @@ const showHelp = () => void openDialog('Shortcuts', (close) => [h('p', {}, 'Used
   ...Object.values(VIEWS).map(([label, key]) => [`View: ${label.toLowerCase()}`, key]),
   ...Object.entries(CHORDS).map(([code, [label]]) => [`In a formula: ${label.toLowerCase()}`, `Alt+M  ${code.replace(/^(Key|Digit)/, '').replace('Minus', '-')}`]),
   ['In a formula: Greek letter', 'Alt+M  G  a'], ['In a formula: leave this part', 'Space'],
+  ['In a formula: put a command around the selection', '\\overbrace  Space'], ['Select this part, then the one around it', shortcutText('Mod-a')],
   ['Formula while typing', '$x^2$'], ['Heading while typing', '# text'], ['List while typing', '- text  or  1. text'], ['Code while typing', '```'],
 ].map(([label, keys]) => h('tr', {}, h('td', {}, label), h('td', {}, h('kbd', {}, keys)))))]);
 

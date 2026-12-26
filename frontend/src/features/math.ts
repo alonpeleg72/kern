@@ -13,6 +13,7 @@ import { onSettingsChange, state } from '../core/state.ts';
 import { setActiveField } from '../ui/math-bar.ts';
 import { createMathKeys } from '../ui/math-keys.ts';
 import { createMathMarks } from '../ui/math-marks.ts';
+import { ZoneKeys, selectZone, selectZoneInFormula } from '../ui/select-zone.ts';
 
 const LATEX_FIELD: Field = { key: 'latex', label: 'LaTeX', type: 'text', default: '' };
 const BLOCK_FIELDS: Field[] = [
@@ -112,9 +113,13 @@ const formulaView = (display: boolean): NodeViewRenderer => ({ node: initial, ed
   const stopListening = onSettingsChange(load);
   // Capture, because MathLive handles keys inside its shadow DOM.
   field.addEventListener('keydown', (event) => {
-    const empty = !field.value;
+    // A command still being typed is not in the value yet.
+    const empty = !field.value && field.mode !== 'latex';
     const insideTable = /\\begin\{/.test(field.value);
-    if (handled(event)) { /* done */ } else if (event.key === 'Escape' || (event.key === 'Enter' && !event.ctrlKey && !insideTable)) leave('after');
+    const all = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyA' && field.mode !== 'latex';
+    if (handled(event)) { /* done */ } else if (all) {
+      if (!selectZoneInFormula(field)) { selectZone(editor); editor.view.focus(); }
+    } else if (event.key === 'Escape' || (event.key === 'Enter' && !event.ctrlKey && !insideTable)) leave('after');
     else if (empty && (event.key === 'Backspace' || event.key === 'Delete')) {
       const pos = position();
       editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize));
@@ -191,7 +196,7 @@ export function insertFormula(editor: Editor, type: 'mathInline' | 'mathBlock', 
 
 export const math: Feature = {
   name: 'math',
-  extensions: [InlineMath, BlockMath],
+  extensions: [InlineMath, BlockMath, ZoneKeys],
   nodes: {
     mathInline: (node, ctx) => `$${toTypst(node.attrs?.latex ?? '', ctx)}$`,
     mathBlock(node, ctx) {
