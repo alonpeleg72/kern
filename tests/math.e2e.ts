@@ -10,7 +10,8 @@ await run(async () => {
   const content = async (...blocks: unknown[]) => {
     await page.evaluate((json) => { const { editor } = document.querySelector('.tiptap') as any; editor.commands.setContent({ type: 'doc', content: json }); editor.commands.focus('start'); }, blocks);
     await inText();
-    await page.waitForTimeout(30); // the editor takes the focus a frame later
+    // The editor takes the focus a frame later, however long that takes; it would take it from a formula.
+    await page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
   };
   const words = (text: string) => ({ type: 'text', text });
   const inline = (latex: string) => ({ type: 'mathInline', attrs: { latex } });

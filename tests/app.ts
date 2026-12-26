@@ -31,6 +31,7 @@ export const launch = async (...more: string[]): Promise<[ElectronApplication, P
     shell.trashItem = async (path) => { mkdirSync(bin, { recursive: true }); renameSync(path, `${bin}/${Date.now()}-${path.split(/[\\/]/).at(-1)}`); };
   }, { documents: join(folder, 'documents'), bin: join(folder, 'bin') });
   pids.set(app, await app.evaluate(() => process.pid));
+  await answerDialogs(app, { box: 1 }); // whether to use the LaTeX of this computer: not now
   const page = await app.firstWindow();
   page.setDefaultTimeout(8_000);
   const errors: string[] = [];
@@ -83,8 +84,9 @@ export async function run(test: () => Promise<void>, current: () => { app: Elect
   } finally {
     const { app } = current();
     // With unsaved changes the app asks about them, and would wait for an answer for ever.
+    // Playwright's debugger can keep it for some seconds more than it takes a user.
     const ended = answerDialogs(app, { box: 1 }).catch(() => {}).then(() => app.close()).then(() => true, () => true);
-    if (!await Promise.race([ended, new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000))])) {
+    if (!await Promise.race([ended, new Promise<false>((resolve) => setTimeout(() => resolve(false), 20_000))])) {
       console.error('The app did not close');
       process.exitCode = 1;
       try { process.kill(pids.get(app)!, 'SIGKILL'); } catch { /* ended after all */ }
