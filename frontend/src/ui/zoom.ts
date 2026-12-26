@@ -37,7 +37,9 @@ export function createZoom(view: EditorView, desk: HTMLElement, preview: HTMLEle
     const inside = ({ x, y }: { x: number; y: number }, { left, right, top, bottom }: DOMRect) => x >= left && x <= right && y >= top && y <= bottom;
     const cursor = view.coordsAtPos(view.state.selection.from);
     const inText = at && inside(at, box) ? at : null;
-    const position = !box.width ? null : !inText && cursor.top >= box.top && cursor.bottom <= box.bottom ? view.state.selection.from
+    // Also a line at the edge, only part of which is seen.
+    const byCursor = !inText && cursor.bottom > box.top && cursor.top < box.bottom;
+    const position = !box.width ? null : byCursor ? view.state.selection.from
       : view.posAtCoords({ left: (inText ?? middle).x, top: (inText ?? middle).y })?.pos ?? null;
     const top = position === null ? 0 : view.coordsAtPos(position).top;
     const pages = preview.getBoundingClientRect();
@@ -45,6 +47,13 @@ export function createZoom(view: EditorView, desk: HTMLElement, preview: HTMLEle
     const before = { width: preview.scrollWidth, height: preview.scrollHeight, left: preview.scrollLeft, top: preview.scrollTop };
     change();
     if (position !== null) desk.scrollTop += view.coordsAtPos(position).top - top;
+    if (position !== null && byCursor) {
+      // Larger, it may no longer fit where it was.
+      const line = view.coordsAtPos(position);
+      const room = Math.min(20, box.height / 10);
+      if (line.bottom > box.bottom - room) desk.scrollTop += line.bottom - box.bottom + room;
+      else if (line.top < box.top + room) desk.scrollTop += line.top - box.top - room;
+    }
     preview.scrollLeft = (before.left + point.x) * (preview.scrollWidth / before.width) - point.x;
     preview.scrollTop = (before.top + point.y) * (preview.scrollHeight / before.height) - point.y;
   };
