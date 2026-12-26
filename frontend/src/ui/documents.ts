@@ -9,7 +9,7 @@ import { withPictures } from '../core/pictures.ts';
 import { newSettings, settingsFromFile, settingsToSave } from '../core/defaults.ts';
 import { state, updateSettings } from '../core/state.ts';
 import { desktop } from './desktop.ts';
-import { chooseFrom, confirmDialog, toast } from './dialog.ts';
+import { chooseFrom, confirmDialog, toast, toastLater } from './dialog.ts';
 
 /** A recovery file is written this long after the last change, and at least every MAX_WAIT while typing goes on. */
 const AUTOSAVE_DELAY = 2_000;
@@ -41,8 +41,9 @@ export function createDocuments(editor: Editor, produce: () => Generated, onChan
       if (!state.dirty || saving) return;
       try {
         const file = await desktop.autosave(state.path, content());
-        if (state.path === null && recoveryFile !== file) toast(`Not saved yet. A recovery copy is kept in ${file}`, 'info', 6000);
+        const isNew = recoveryFile !== file;
         recoveryFile = file;
+        if (isNew) toastLater(`Not saved yet. A recovery copy is kept in ${file}`, () => state.path === null && recoveryFile === file, 6000);
         failed = false;
       } catch (error) {
         if (!failed) toast(`No recovery copy could be kept: ${(error as Error).message}`, 'error');

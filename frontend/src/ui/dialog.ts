@@ -63,3 +63,10 @@ export function toast(message: string, kind: 'info' | 'error' = 'info', duration
   document.body.append(element);
   setTimeout(() => element.remove(), duration);
 }
+
+/** For what nobody asked about: waits until the notice on screen has been read, and is left out if it is no longer true by then. */
+export function toastLater(message: string, isTrue: () => boolean, duration: number) {
+  if (!isTrue()) return;
+  if (document.querySelector('.toast.info')) setTimeout(() => toastLater(message, isTrue, duration), 200);
+  else toast(message, 'info', duration);
+}

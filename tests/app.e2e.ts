@@ -448,8 +448,25 @@ await run(async () => {
   await step('export a Typst file, and open it again', async () => {
     const typ = join(folder, 'paper.typ');
     await answerDialogs(app, { save: typ, open: typ });
+    // A recovery copy made at that very moment does not take the notice away.
+    await menu(page, 'File', 'New');
+    await page.locator('dialog button', { hasText: 'Discard' }).click();
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...given: unknown[]) => Promise<unknown>> })._invokeHandlers;
+      const [autosave, exportAs] = [handlers.get('autosave')!, handlers.get('export')!];
+      let done = () => {};
+      const exported = new Promise<void>((resolve) => { done = resolve; });
+      handlers.set('autosave', async (...given) => { const answer = await autosave(...given); await exported; return answer; });
+      handlers.set('export', async (...given) => { const answer = await exportAs(...given); setTimeout(done); handlers.set('autosave', autosave); handlers.set('export', exportAs); return answer; });
+    });
+    await page.locator('.tiptap').click();
+    await page.keyboard.type('Hello world.');
+    await page.waitForTimeout(2_500);
     await menu(page, 'File', 'Export Typst');
     await page.locator('.toast', { hasText: 'paper.typ' }).waitFor();
+    await page.waitForTimeout(1_000);
+    assert.equal(await page.locator('.toast', { hasText: 'paper.typ' }).count(), 1, 'it can be read');
+    await page.locator('.toast', { hasText: 'A recovery copy is kept' }).waitFor();
     await page.keyboard.press('ControlOrMeta+o');
     await page.locator('dialog button', { hasText: 'Discard' }).click();
     await page.locator('.toast', { hasText: 'Opened as a new document' }).waitFor();
