@@ -3,9 +3,22 @@ import { spawn } from 'node:child_process';
 import electron from 'electron';
 import { build, createServer } from 'vite';
 
+/** All that is not built in. The app has only these: see electron-builder.yml. */
 const external = [/^node:/, 'electron', '@myriaddreamin/typst-ts-node-compiler'];
+const isExternal = (name: string) => external.some((one) => (typeof one === 'string' ? one === name : one.test(name)));
 const backend = (input: Record<string, string>, format: 'es' | 'cjs', extension: string) => build({
   configFile: false, logLevel: 'warn', publicDir: false,
+  ssr: { noExternal: true },
+  plugins: [{
+    name: 'nothing-missing',
+    generateBundle(_, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'chunk') continue;
+        const missing = [...file.imports, ...file.dynamicImports].filter((name) => !(name in bundle) && !isExternal(name));
+        if (missing.length) this.error(`${file.fileName} needs ${missing.join(', ')}, which the installed app does not have`);
+      }
+    },
+  }],
   build: {
     ssr: true, target: 'node24', outDir: 'dist/backend', emptyOutDir: false, minify: false,
     rollupOptions: { input, external, output: { format, entryFileNames: `[name].${extension}` } },

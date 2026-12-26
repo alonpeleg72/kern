@@ -1,12 +1,16 @@
 // Starts the real app for app.e2e.ts and recovery.e2e.ts, away from the user's own files and from the internet.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import electronPath from 'electron';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 
 const packaged = process.argv[2];
+// Below a node_modules folder the app would find there what is missing in itself, and work only here.
+for (let dir = packaged && dirname(resolve(packaged)); dir && dir !== dirname(dir); dir = dirname(dir)) {
+  if (existsSync(join(dir, 'node_modules'))) throw new Error(`Copy the packaged app out of ${dir} before testing it`);
+}
 export const folder = mkdtempSync(join(tmpdir(), 'kern-app-'));
 const args = [`--user-data-dir=${join(folder, 'profile')}`, '--proxy-server=127.0.0.1:9'];
 // A dead proxy for everything, so that anything needing the internet fails.

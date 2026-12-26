@@ -1,5 +1,5 @@
 // Runs the TeX in assets/latex. Works offline and needs nothing installed.
-import opentype from 'opentype.js';
+import * as opentype from 'opentype.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';

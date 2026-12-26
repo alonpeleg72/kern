@@ -1,5 +1,5 @@
 // Turns the output of TeX (a DVI file) into SVG. Letters become outlines, so no fonts are needed later.
-import opentype from 'opentype.js';
+import * as opentype from 'opentype.js';
 
 export interface TexFont { widths: Map<number, number>; outlines: opentype.Font }
 export type FontLoader = (name: string) => TexFont;

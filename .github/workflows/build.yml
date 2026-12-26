@@ -30,10 +30,12 @@ jobs:
       - name: Test the packaged app
         shell: bash
         run: |
+          # Away from this folder, whose node_modules would hide what is missing in the app.
+          apart=$(mktemp -d)
           case "$RUNNER_OS" in
-            Windows) kern=release/win-unpacked/Kern.exe ;;
-            macOS) kern=$(ls -d release/mac*/Kern.app)/Contents/MacOS/Kern ; codesign --verify --deep --strict release/mac*/Kern.app ;;
-            Linux) kern=release/linux-unpacked/kern ; start="xvfb-run -a" ;;
+            Windows) mv release/win-unpacked "$apart/" ; kern=$(cygpath -m "$apart/win-unpacked/Kern.exe") ;;
+            macOS) mv release/mac*/Kern.app "$apart/" ; kern=$apart/Kern.app/Contents/MacOS/Kern ; codesign --verify --deep --strict "$apart/Kern.app" ;;
+            Linux) mv release/linux-unpacked "$apart/" ; kern=$apart/linux-unpacked/kern ; start="xvfb-run -a" ;;
           esac
           $start node tests/app.e2e.ts "$kern"
           $start node tests/recovery.e2e.ts "$kern"
