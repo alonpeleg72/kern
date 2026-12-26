@@ -13,6 +13,7 @@ import { documentLanguage } from '../core/generate.ts';
 import { languageOf, nameOf } from '../core/languages.ts';
 import { state } from '../core/state.ts';
 import { args, color, detectDirection, num, plainText, str } from '../core/typst.ts';
+import { shownName } from './environments.ts';
 
 const BLOCKS = ['paragraph', 'heading'];
 const MAX_INDENT = 8;
@@ -47,9 +48,9 @@ const BlockStyle = Extension.create({
     return [new Plugin({ props: { decorations: ({ doc }) => {
       const found: Decoration[] = [];
       doc.descendants((node, pos) => {
-        if (!/^(paragraph|heading|caption|bulletList|orderedList|environment|box|quote|float|table|algorithm)$/.test(node.type.name) || node.attrs.dir) return;
-        const dir = detectDirection(node.type.name === 'algorithm' ? node.textContent.replace(/\$[^$]*\$/g, '') : node.textContent);
-        const name = node.type.name === 'environment' ? { 'data-name': nameOf(node.attrs.kind, languageOf(node.textContent, languageNow(doc))) } : null;
+        if (!/^(paragraph|heading|caption|bulletList|orderedList|environment|box|quote|float|table|algorithm)$/.test(node.type.name)) return;
+        const dir = node.attrs.dir ? null : detectDirection(node.type.name === 'algorithm' ? node.textContent.replace(/\$[^$]*\$/g, '') : node.textContent);
+        const name = node.type.name === 'environment' ? shownName(node.attrs, nameOf(node.attrs.kind, languageOf(node.textContent, languageNow(doc))), state.settings) : null;
         if (dir || name) found.push(Decoration.node(pos, pos + node.nodeSize, { ...(dir ? { dir } : {}), ...name }));
       });
       return DecorationSet.create(doc, found);

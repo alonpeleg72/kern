@@ -4,6 +4,8 @@ import type { Assets } from '../../../shared/app.ts';
 import type { Field } from './feature.ts';
 
 const NUMBERINGS = [['', 'None'], ['1.1', '1.1'], ['1.', '1.'], ['I.1', 'I.1'], ['A.1', 'A.1'], ['א.1', 'א.1']] as const;
+/** How a theorem or proof that was given a name shows it. */
+export const NAME_STYLES = [['parens', 'Proof (Name)'], ['dash', 'Proof – Name'], ['only', 'Only the name']] as const;
 const LATIN_FONTS = ['New Computer Modern', 'Libertinus Serif', 'Times New Roman', 'Cambria', 'Georgia', 'Arial', 'Calibri', 'Verdana'];
 /** Shipped in assets/fonts, with italics, so that they look the same on every computer. */
 const HEBREW_FONTS = ['David Libre', 'Frank Ruhl Libre', 'Miriam Libre', 'Heebo'];
@@ -38,6 +40,7 @@ export const SETTING_FIELDS = {
     { key: 'headingNumbering', label: 'Sections', type: 'select', default: '1.1', options: NUMBERINGS },
     { key: 'numberEquations', label: 'Number every display equation', type: 'toggle', default: false },
     { key: 'separateEnvCounters', label: 'Count theorems, lemmas… separately', type: 'toggle', default: false },
+    { key: 'nameAs', label: 'Theorem, proof… with a name', type: 'select', default: 'parens', options: NAME_STYLES },
     { key: 'pageNumbers', label: 'Page numbers', type: 'select', default: '1', options: [['', 'None'], ['1', '1'], ['1 / 1', '1 / 5'], ['i', 'i']] },
   ],
   'LaTeX preamble': [
@@ -50,7 +53,7 @@ export interface Settings {
   paper: string; margin: number; columns: number; pageFill: string;
   font: string; hebrewFont: string; fontSize: number; justify: boolean;
   lineSpacing: number; paragraphSpacing: number; firstLineIndent: number;
-  headingNumbering: string; numberEquations: boolean; separateEnvCounters: boolean; pageNumbers: string;
+  headingNumbering: string; numberEquations: boolean; separateEnvCounters: boolean; /** One of NAME_STYLES. */ nameAs: string; pageNumbers: string;
   latexPreamble: string;
   /** BibTeX, edited in its own dialog. */
   bibliography: string; bibliographyStyle: string;

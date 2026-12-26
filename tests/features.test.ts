@@ -61,6 +61,24 @@ test('environments: numbering, references, separate counters', () => {
   for (const separateEnvCounters of [true, false]) expect(typeset(content, { separateEnvCounters }).errors).toEqual([]);
 });
 
+test('environments: how a name is shown', () => {
+  const named = (kind: string, attrs: object, settings = {}) => {
+    const result = typeset([{ type: 'environment', attrs: { kind, numbered: true, label: 'a', title: 'First rule', ...attrs }, content: [p('x')] }, p({ type: 'reference', attrs: { target: 'a' } })], settings);
+    expect(result.errors).toEqual([]);
+    return result.body;
+  };
+  expect(named('theorem', {})).toContain('[Theorem], title: [First rule], accent');
+  expect(named('theorem', { nameAs: 'dash' })).toContain('[Theorem], title: [First rule], dash: true');
+  expect(named('theorem', { nameAs: 'dash' })).toContain('#ref(<a>)');
+  const only = named('theorem', { nameAs: 'only' });
+  expect(only).toContain('"env", [First rule], numbered: false');
+  expect(only).toContain('#link(<a>)[First rule]');
+  // The document's choice, unless the box has its own; without a name nothing changes.
+  expect(named('proof', {}, { nameAs: 'only' })).toContain('[First rule], numbered: false');
+  expect(named('proof', { nameAs: 'parens' }, { nameAs: 'only' })).toContain('[Proof], title: [First rule], numbered');
+  expect(named('theorem', { title: '', nameAs: 'only' })).toContain('"env", [Theorem], accent');
+});
+
 test('settings all compile', () => {
   const content: DocNode[] = [{ type: 'heading', attrs: { level: 1, label: 'h' }, content: [text('H')] }, p('x', { type: 'reference', attrs: { target: 'h' } })];
   for (const headingNumbering of ['', '1.1', 'א.1']) for (const pageNumbers of ['', '1', '1 / 1']) {

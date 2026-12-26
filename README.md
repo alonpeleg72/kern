@@ -60,6 +60,12 @@ npm run dist        # make the installer
 | 0.6 | English without switching; all of LaTeX; opening `.typ`; more Typst packages; recovery files; views; dark theme | `core/`, `backend/latex/`, `assets/` |
 | 1.0 | 30 languages, detected; LyX shortcut and macro files; commands without a backslash, accepted with Tab | `core/languages.ts`, `core/lyx-files.ts`, `core/words.ts`, `ui/` |
 
+## Naming a theorem or proof
+
+With the cursor in the box, type its **Name** in the bar above. **Show name as** decides how it looks: *Proof (Name)*,
+*Proof – Name*, or only the name, which then has no number and is what references to it say. The usual look for a document
+is in **Document > Numbering**.
+
 ## Unsaved work is safe
 
 While `Lecture.krnm` has changes that are not saved, a copy with them is kept in the same folder as

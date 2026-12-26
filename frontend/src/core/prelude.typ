@@ -92,7 +92,7 @@
   }))
 }
 
-#let environment(kind, name, title: none, numbered: true, accent: none, italic: false, qed: false, body) = {
+#let environment(kind, name, title: none, dash: false, numbered: true, accent: none, italic: false, qed: false, body) = {
   let content = context {
     set align(start)
     let head = {
@@ -100,8 +100,7 @@
       if numbered [ #counter(figure.where(kind: kind)).display()]
     }
     let inner = {
-      strong(head + if title == none { "." })
-      if title != none [ (#title)#strong[.]]
+      if title == none { strong(head + ".") } else if dash { strong[#head – #title.] } else [#strong(head) (#title)#strong[.]]
       [ ]
       if italic { emph(body) } else { body }
       if qed { h(1fr); sym.wj; $square.stroked$ }

@@ -140,6 +140,8 @@ math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { displ
 .environment::before { display: block; font-weight: bold; font-style: normal; }
 .environment::before { content: attr(data-name) attr(data-suffix) "."; }
 .environment.numbered::before { content: attr(data-name) " " counter(env) attr(data-suffix) "."; }
+.environment.name-only { counter-increment: none; }
+.environment.name-only::before { content: attr(data-name) "."; }
 .tiptap pre { font: .88em/1.5 Consolas, monospace; margin: 0; padding: .7em 1em; border: 1px solid var(--line); border-radius: 5px; white-space: pre-wrap; tab-size: 4; }
 .tiptap pre[data-heading]::before { content: attr(data-heading); display: block; font-weight: bold; border-bottom: 1px solid var(--line); margin-bottom: .4em; }
 .tiptap pre.algorithm { border-width: 2px 0; border-color: #444; border-radius: 0; }

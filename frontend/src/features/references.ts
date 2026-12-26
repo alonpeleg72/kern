@@ -7,7 +7,7 @@ import { state, updateSettings } from '../core/state.ts';
 import { languageDirection, languageOf, nameOf } from '../core/languages.ts';
 import { cleanLabel, plainText, str } from '../core/typst.ts';
 import { chooseFrom, promptForm } from '../ui/dialog.ts';
-import { ENVIRONMENTS } from './environments.ts';
+import { ENVIRONMENTS, nameStyle } from './environments.ts';
 
 const FOOTNOTE_FIELDS: Field[] = [{ key: 'text', label: 'Footnote ($...$ for math)', type: 'textarea', default: '' }];
 const CITATION_FIELDS: Field[] = [
@@ -118,7 +118,7 @@ export const references: Feature = {
       // Without a number to show, link to the target by name.
       if (target.type === 'heading' && !ctx.settings.headingNumbering) return `#link(<${label}>)[${ctx.rich(plainText(target))}]`;
       const env = target.type === 'environment' ? ENVIRONMENTS[target.attrs?.kind] : undefined;
-      const unnumbered = target.attrs?.numbered === false || env?.numbered === false;
+      const unnumbered = target.attrs?.numbered === false || env?.numbered === false || (env && nameStyle(target.attrs, ctx.settings) === 'only');
       if ((env || target.type === 'algorithm') && unnumbered) {
         const name = target.attrs?.title || nameOf(env ? target.attrs?.kind : 'algorithm', languageOf(plainText(target).replace(/\$[^$]*\$/g, ''), ctx.settings.lang));
         return `#link(<${label}>)[${ctx.rich(name)}]`;

@@ -288,8 +288,18 @@ await run(async () => {
     assert.match(await page.locator('.environment').evaluate((e) => getComputedStyle(e, '::before').content), /Theorem/);
     await page.waitForFunction(() => /\[Theorem\]/.test(document.querySelector('.source')!.textContent!));
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-en.png') });
-    // The same in other languages, by what is written.
     const heading = () => page.locator('.environment').evaluate((e) => getComputedStyle(e, '::before').content);
+    // A name of one's own, shown in three ways.
+    await page.getByLabel('Name', { exact: true }).fill('First rule');
+    await page.keyboard.press('Tab');
+    for (const [style, typst, shown] of [['parens', '[Theorem], title: [First rule], accent', /"First rule|\(First rule\)/], ['dash', 'dash: true', / – First rule/], ['only', '[First rule], numbered: false', /^"?First rule/]] as const) {
+      await page.getByLabel('Show name as').selectOption(style);
+      await page.waitForFunction((wanted) => document.querySelector('.source')!.textContent!.includes(wanted), typst);
+      assert.match(await heading(), style === 'only' ? /attr\(data-name\)|First rule/ : shown);
+      if (process.env.SHOT) { await status(page, /page/); await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT.replace('.png', `-name-${style}.png`) }); }
+    }
+    await page.locator('.tiptap').press(END);
+    // The same in other languages, by what is written.
     for (const [sentence, name, dir] of [['Tout groupe a un élément neutre, et il est unique dans le groupe', 'Théorème', 'ltr'], ['كل زمرة لها عنصر محايد وحيد', 'مبرهنة', 'rtl'], ['すべての群には単位元がただ一つ存在する', '定理', 'ltr']] as const) {
       await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.press('Backspace');
