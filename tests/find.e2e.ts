@@ -1,6 +1,6 @@
 // Finding, replacing, going to places, and commands by name, in the real app: `npm run build && node tests/find.e2e.ts`.
 import assert from 'node:assert/strict';
-import { launch, run, step } from './app.ts';
+import { launch, menu, run, step } from './app.ts';
 
 const [app, page, errors] = await launch();
 await run(async () => {
@@ -17,6 +17,8 @@ await run(async () => {
   const shot = async (name: string) => { if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', `-${name}.png`) }); };
   const find = page.locator('.find-bar input').first();
   const other = page.locator('.find-bar input').nth(1);
+  // Cmd+H hides the app on a Mac: there it is in the menu only.
+  const replacing = () => (process.platform === 'darwin' || process.env.KERN_MENU ? menu(page, 'Edit', 'Find and replace') : keys.press('ControlOrMeta+h'));
   const inText = () => page.waitForFunction(() => document.activeElement?.classList.contains('tiptap'));
   const filler = Array.from({ length: 60 }, (_, i) => p(words(`Line ${i} of the text.`)));
 
@@ -63,7 +65,7 @@ await run(async () => {
   });
   await step('replace one, all, and take it back at once', async () => {
     await content(p(words('cat, Cat and concat '), inline('c+bcat')), p({ type: 'footnote', attrs: { text: 'a cat' } }));
-    await keys.press('ControlOrMeta+h');
+    await replacing();
     await find.fill('cat');
     assert.equal(await count(), '1 of 5');
     await other.fill('cat dog');
@@ -86,8 +88,7 @@ await run(async () => {
     await page.locator('.find-bar button', { hasText: '|ab|' }).click();
     await find.fill('one');
     assert.equal(await count(), '1 of 2');
-    await page.locator('.tiptap').click();
-    await keys.press('End');
+    await page.evaluate(() => { const { editor } = document.querySelector('.tiptap') as any; editor.view.focus(); editor.commands.setTextSelection(12); });
     await keys.type(' one');
     assert.equal(await page.locator('.tiptap .found').count(), 3);
     await find.press('Escape');
@@ -143,7 +144,7 @@ await run(async () => {
     await keys.press('ControlOrMeta+f');
     await find.fill('needle');
     assert.match(await count(), /of 11$/);
-    await keys.press('ControlOrMeta+h');
+    await replacing();
     await other.fill('pin');
     await page.locator('.find-bar button', { hasText: 'All' }).click();
     assert.equal(await count(), 'Not found');

@@ -5,7 +5,7 @@ import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/stat
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Finder, replaceHits, type FindOptions, type Hit } from '../core/find.ts';
 import { toast } from './dialog.ts';
-import { h, keepFocus } from './dom.ts';
+import { h, keepFocus, shortcutText } from './dom.ts';
 import { activeField } from './math-bar.ts';
 
 interface Found { finder: Finder; hits: Hit[]; now: number; shown: DecorationSet }
@@ -49,7 +49,7 @@ export function createFindBar(editor: Editor) {
     return button;
   };
   const press = (text: string, title: string, run: () => void) => h('button', { type: 'button', title, onmousedown: keepFocus, onclick: run }, text);
-  const more = press('⇄', 'Replace (Ctrl+H)', () => open(!!replacing.hidden));
+  const more = press('⇄', /Mac/.test(navigator.platform) ? 'Replace' : 'Replace (Ctrl+H)', () => open(!!replacing.hidden));
   const replacing = h('div', { class: 'row', hidden: true }, other, press('Replace', 'Replace this one, and go to the next (Enter)', () => replaceOne()), press('All', 'Replace all of them', () => replaceAll()));
   const bar = h('div', { class: 'find-bar', role: 'search', hidden: true },
     h('div', { class: 'row' }, input, counter, press('↑', 'The one before (Shift+Enter, Shift+F3)', () => step(true)), press('↓', 'The next one (Enter, F3)', () => step()),
@@ -127,7 +127,7 @@ export function createFindBar(editor: Editor) {
     const done = replaceHits(tr, hits, other.value);
     if (done) editor.view.dispatch(closeHistory(tr));
     const left = hits.length - done;
-    toast(`Replaced ${done}${left ? `. ${left} in formulas could not be: change them by hand` : ''}. Ctrl+Z takes it back.`, 'info', 5000);
+    toast(`Replaced ${done}${left ? `. ${left} in formulas could not be: change them by hand` : ''}. ${shortcutText('Mod-z')} takes it back.`, 'info', 5000);
   }
 
   function open(replace: boolean) {
