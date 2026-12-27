@@ -7,7 +7,7 @@ import type { Generated } from '../core/generate.ts';
 import { importTypst } from '../core/import-typst.ts';
 import { importLyx } from '../lyx/import.ts';
 import { isLyx } from '../lyx/read.ts';
-import { withPictures } from '../core/pictures.ts';
+import { documentNamed, documentOpened, withPictures } from '../core/pictures.ts';
 import { newSettings, settingsFromFile, settingsToSave } from '../core/defaults.ts';
 import { state, updateSettings } from '../core/state.ts';
 import { desktop } from './desktop.ts';
@@ -70,6 +70,7 @@ export function createDocuments(editor: Editor, produce: () => Generated, onChan
 
   const setFile = (file: { path: string | null; name: string | null; modified: number | null }, dirty: boolean) => {
     Object.assign(state, { path: file.path, name: file.name, modified: file.modified, dirty });
+    documentNamed(file.name);
     onChange();
   };
 
@@ -82,6 +83,7 @@ export function createDocuments(editor: Editor, produce: () => Generated, onChan
     const doc = editor.schema.nodeFromJSON(parsed.content);
     doc.check();
     onOpen();
+    documentOpened(file.name);
     // A fresh state, so that undo cannot bring back the previous document.
     editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }));
     updateSettings(settingsFromFile(parsed.settings));

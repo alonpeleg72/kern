@@ -166,7 +166,8 @@ formula:
 - **Insert > LaTeX** (Ctrl+Shift+T) takes any LaTeX: TikZ, `tikzcd`, plots, circuits, `\chemfig`, tables, a whole document.
 - **Document settings > LaTeX** holds your own `\newcommand`s and `\usepackage`s, for formulas and LaTeX blocks alike.
 - The engine inside has the common packages. If a document needs another one and MiKTeX or TeX Live is installed, Kern
-  asks once whether it may use it. Without one, the missing package is named below the preview.
+  asks whether this document may use it, each time one that needs it is opened. Allow it only for documents you trust:
+  LaTeX code is a program. Without it, the missing package is named below the preview.
 - Pictures made by TeX are kept on your computer (at most 100 MB), so that a document opens quickly the next time.
 - Pieces drawn by TeX are vector pictures: sharp at any size, but their text cannot be selected in the PDF.
 

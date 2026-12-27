@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  APP_NAME, FILE_EXT, type CompileRequest, type PagesResponse, type Defaults, type ExportFormat, type LatexPicture, type LatexRequest, type OpenedFile, type RecoveryFile, type SaveRequest, type SaveResult,
+  APP_NAME, FILE_EXT, type CompileRequest, type PagesResponse, type Defaults, type DocumentLatex, type ExportFormat, type LatexPicture, type LatexRequest, type OpenedFile, type RecoveryFile, type SaveRequest, type SaveResult,
 } from '../shared/app.ts';
 import { CompileClient, CompilePool } from './compile-client.ts';
 import { PictureCache } from './picture-cache.ts';
@@ -107,33 +107,30 @@ async function save({ path, suggestedName, content, expected, force }: SaveReque
   return { status: 'saved', path: target, name: documentName(target), modified };
 }
 
-/** Whether documents may use the TeX installed on this computer. Asked once, when one first needs it. */
-let useInstalledTex: Promise<boolean> | null = null;
-function mayUseInstalledTex(): Promise<boolean> {
-  const file = join(app.getPath('userData'), 'installed-tex');
-  useInstalledTex ??= (async () => {
-    if (!hasInstalledTex()) return false;
-    if (existsSync(file)) return true;
-    const { response } = await dialog.showMessageBox(window!, {
-      type: 'question', message: 'Use the LaTeX installed on this computer?',
-      detail: `This document has LaTeX that ${APP_NAME}'s built-in version cannot typeset. The full LaTeX on this computer may be able to.\n\nLaTeX code is a program: allow this if you trust the documents you open. ${APP_NAME} will not ask again.`,
-      buttons: ['Use it', 'Not now'], defaultId: 0, cancelId: 1, noLink: true,
-    });
-    if (response === 0) await writeSafely(file, '');
-    return response === 0;
-  })();
-  return useInstalledTex;
+/** Whether a document may use the TeX installed on this computer. Asked for each one, when it first needs it, and again when it is opened again. */
+const mayUseTex = new Map<string, Promise<boolean>>();
+function mayUseInstalledTex({ id, name }: DocumentLatex['document']): Promise<boolean> {
+  if (!hasInstalledTex()) return Promise.resolve(false);
+  let answer = mayUseTex.get(id);
+  if (!answer) {
+    mayUseTex.set(id, answer = dialog.showMessageBox(window!, {
+      type: 'question', message: `Let "${(name ?? 'Untitled').slice(0, 80)}" use the LaTeX installed on this computer?`,
+      detail: `It has LaTeX that ${APP_NAME}'s built-in version cannot typeset. MiKTeX or TeX Live on this computer may be able to.\n\nLaTeX code is a program: allow this only if you trust where the document comes from. Without it, everything else is still shown. ${APP_NAME} asks again the next time the document is opened.`,
+      buttons: ['Use it', 'Not now'], defaultId: 1, cancelId: 1, noLink: true,
+    }).then(({ response }) => response === 0, () => false));
+  }
+  return answer;
 }
 
-const latex = (request: LatexRequest): Promise<LatexPicture> => pictures.get(request, () => drawLatex(request));
+const latex = ({ document, preamble, body, width }: DocumentLatex): Promise<LatexPicture> => pictures.get({ preamble, body, width }, () => drawLatex({ preamble, body, width }, document));
 
-async function drawLatex(request: LatexRequest): Promise<LatexPicture> {
+async function drawLatex(request: LatexRequest, document: DocumentLatex['document']): Promise<LatexPicture> {
   try {
     return await tex.run<LatexPicture>('latex', request);
   } catch (error) {
     const { message } = error as Error;
     if (!mayNeedFullTex(message)) throw error;
-    if (await mayUseInstalledTex()) return renderInstalled(request, join(ASSETS, 'fonts'));
+    if (await mayUseInstalledTex(document)) return renderInstalled(request, join(ASSETS, 'fonts'));
     if (!hasInstalledTex() && /\.(sty|cls|tex)' not found/.test(message)) throw new Error(`${message} It is not built into ${APP_NAME}; installing MiKTeX or TeX Live makes it available.`);
     throw error;
   }

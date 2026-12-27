@@ -2,7 +2,7 @@
 import { fullPreamble } from '../core/defaults.ts';
 import type { DocNode, Feature } from '../core/feature.ts';
 import { generate } from '../core/generate.ts';
-import { withPictures } from '../core/pictures.ts';
+import { openDocumentId, withPictures } from '../core/pictures.ts';
 import { state } from '../core/state.ts';
 import { desktop } from './desktop.ts';
 
@@ -16,7 +16,7 @@ let waiting: { wanted: Wanted; done(picture: FormulaPicture | null): void }[] = 
 
 /** Null if nobody understands the formula. */
 export function formulaPicture(latex: string, display: boolean, features: readonly Feature[]): Promise<FormulaPicture | null> {
-  const key = JSON.stringify([latex, display, fullPreamble(state.settings), state.settings.fontSize, state.settings.hebrewFont]);
+  const key = JSON.stringify([openDocumentId(), latex, display, fullPreamble(state.settings), state.settings.fontSize, state.settings.hebrewFont]);
   let picture = made.get(key);
   if (!picture) {
     if (made.size >= MAX_KEPT) made.clear();

@@ -43,6 +43,9 @@ export interface LatexRequest {
   width: number;
 }
 
+/** With the document it is in: each one is allowed the TeX of this computer by itself. The id is a new one each time a document is opened. */
+export interface DocumentLatex extends LatexRequest { document: { id: string; name: string | null } }
+
 /** Typeset LaTeX. Sizes in points; `depth` is the part below the baseline, `height` the part above. */
 export interface LatexPicture { type: 'svg' | 'pdf'; data: string; width: number; height: number; depth: number }
 
@@ -97,7 +100,7 @@ export interface Defaults {
 /** What the backend offers the editor, as `window.desktop`. */
 export interface Desktop {
   compile(request: CompileRequest): Promise<PagesResponse>;
-  latex(request: LatexRequest): Promise<LatexPicture>;
+  latex(request: DocumentLatex): Promise<LatexPicture>;
   /** Asks where to save. Resolves with the file name, or null if cancelled. */
   exportDocument(request: CompileRequest, format: ExportFormat, suggestedName: string): Promise<string | null>;
   /** Asks which file, or opens a recent one. */
