@@ -1,6 +1,6 @@
 {
   "name": "kern",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "A Word/LyX-like visual editor that typesets with Typst.",
@@ -44,6 +44,6 @@
     "dist": "node build.ts && electron-builder --publish never",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:app": "node tests/app.e2e.ts && node tests/math.e2e.ts && node tests/recovery.e2e.ts && node tests/lyx.e2e.ts"
+    "test:app": "node tests/app.e2e.ts && node tests/math.e2e.ts && node tests/recovery.e2e.ts && node tests/lyx.e2e.ts && node tests/find.e2e.ts"
   }
 }

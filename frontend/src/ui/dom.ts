@@ -18,7 +18,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 /** Keeps focus (and so the selection) in the editor when a button is pressed. */
 export const keepFocus = (event: Event) => event.preventDefault();
 
+const KEYS: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
 export function shortcutText(shortcut?: string): string {
   const mac = /Mac/.test(navigator.platform);
-  return (shortcut ?? '').split('-').map((key) => ({ Mod: mac ? '⌘' : 'Ctrl', Alt: mac ? '⌥' : 'Alt' })[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join('+');
+  return (shortcut ?? '').split('-').map((key) => ({ Mod: mac ? '⌘' : 'Ctrl', Alt: mac ? '⌥' : 'Alt' })[key] ?? KEYS[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join('+');
 }

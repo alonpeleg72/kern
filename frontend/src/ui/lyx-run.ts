@@ -96,6 +96,15 @@ function inText(step: string, { editor, actions }: Where): (() => unknown) | und
     case 'tabular-insert': return action('Table…');
     case 'float-insert': return action(/table/.test(given) ? 'Table float' : /algorithm|listing/.test(given) ? 'Listing float' : 'Figure float');
     case 'dialog-show-new-inset': return action({ ref: 'Cross-reference…', graphics: 'Image…', citation: 'Citation…', href: 'Link…' }[given] ?? '');
+    case 'dialog-show': case 'dialog-toggle': return action({ findreplace: 'Find and replace…', findreplaceadv: 'Find and replace…', toc: 'Go to…', statistics: 'Count words' }[given.split(' ')[0]!] ?? '');
+    case 'word-find-forward': case 'word-find': return action('Find the next one');
+    case 'word-find-backward': return action('Find the one before');
+    case 'command-execute': return action('All commands…');
+    case 'paragraph-move-up': return action('Move paragraph up');
+    case 'paragraph-move-down': return action('Move paragraph down');
+    case 'word-upcase': return action('UPPER CASE');
+    case 'word-lowcase': return action('lower case');
+    case 'word-capitalize': return action('Capitals At The Beginning');
     case 'label-insert': return () => {
       const label = [...document.querySelectorAll('label')].find((one) => one.offsetParent && /^Label/.test(one.textContent ?? ''));
       const input = label?.querySelector('input') ?? (label?.htmlFor ? document.getElementById(label.htmlFor) : null);
@@ -160,9 +169,15 @@ export async function runLyx(command: string, where: Where): Promise<void> {
 
   const openFormula = async (type: 'mathInline' | 'mathBlock', latex?: string) => {
     const before = activeField();
+    // At once when it takes the cursor: the next key may already be on its way.
+    const opened = new Promise<boolean>((resolve) => {
+      const done = (well: boolean) => { document.removeEventListener('focusin', look); clearTimeout(late); resolve(well); };
+      const look = () => { if (activeField() && activeField() !== before) done(true); };
+      const late = setTimeout(() => done(false), 1000);
+      document.addEventListener('focusin', look);
+    });
     insertFormula(editor, type, latex);
-    if (!await until(() => !!activeField() && activeField() !== before)) throw new Error('The formula could not be opened');
-    await nextFrame();
+    if (!await opened) throw new Error('The formula could not be opened');
   };
   const insert = async (field: MathField, template: string) => {
     if (field.pending !== null) field.finish();

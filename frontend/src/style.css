@@ -70,7 +70,7 @@ kbd { font: 12px ui-monospace, monospace; color: var(--muted); }
 .menu-group kbd { margin-inline-start: auto; }
 
 /* Panes */
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+main { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 [data-view=editor] main, [data-view=pages] main { grid-template-columns: 1fr; }
 [data-view=editor] .preview, [data-view=pages] :is(.desk, .toolbar, .math-bar, .inspector) { display: none; }
 .preview:focus { outline: none; }
@@ -236,3 +236,23 @@ dialog footer .space { flex: 1; }
 .form fieldset .field-textarea { overflow-wrap: anywhere; }
 .choices button { display: block; }
 .choices small { display: block; margin: 2px 0 0; text-align: start; overflow-wrap: anywhere; }
+
+/* Finding */
+.find-bar { position: absolute; z-index: 15; top: 8px; left: 12px; max-width: calc(100% - 24px); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px #0003; padding: 6px; display: grid; gap: 6px; }
+.find-bar .row { display: flex; align-items: center; gap: 2px; }
+.find-bar input { width: 210px; margin-inline-end: 6px; }
+.find-bar .count { min-width: 74px; color: var(--muted); font-size: 12px; }
+.find-bar.none .count { color: var(--bad); }
+.found, .tiptap .found-name:not(blockquote)::before, .tiptap blockquote.found-name::after { background: #ffe58a; border-radius: 2px; }
+[data-theme=dark] .found:not(.here), [data-theme=dark] .tiptap .found-name:not(.here, blockquote)::before, [data-theme=dark] .math-block.found:not(.here) > * { background: #d6b340; }
+.found.here, .tiptap .found-name.here:not(blockquote)::before, .tiptap blockquote.found-name.here::after { background: #ffb03a; outline: 2px solid #ffb03a; }
+/* A formula of its own takes the whole line: only what is written is marked. */
+.tiptap .math-block.found { background: none; outline: none; }
+.math-block.found > * { background: #ffe58a; border-radius: 4px; }
+.math-block.found.here > * { background: #ffb03a; }
+dialog.search-list { width: 560px; }
+dialog.search-list input { width: 100%; padding: 7px 10px; }
+.search-list .choices { height: min(420px, 55vh); overflow: auto; }
+.search-list .choices button { display: flex; align-items: center; gap: 8px; }
+.search-list .choices button > span[dir] { flex: 1; }
+.search-list .rest { color: var(--muted); padding: 8px; }

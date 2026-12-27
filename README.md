@@ -67,6 +67,7 @@ npm run dist        # make the installer
 | 1.2 | Commands go around the selection; Ctrl+A selects zone by zone | `ui/math-keys.ts`, `ui/select-zone.ts` |
 | 1.3 | Zoom | `ui/zoom.ts` |
 | 2.0 | The math feel: Kern's own formula editor | `math/` |
+| 2.0.1 | Find and replace, also in formulas, algorithms and code; Go to; every command by its name; moving, doubling and deleting paragraphs | `core/find.ts`, `features/editing.ts`, `ui/find-bar.ts`, `ui/commands.ts`, `ui/go-to.ts` |
 | | Opening LyX documents; notes that do not print; long documents stay quick | `lyx/`, `notes.ts`, `backend/pages.ts`, `backend/picture-cache.ts` |
 
 ## Naming a theorem or proof
@@ -140,6 +141,18 @@ else's document becomes part of that document only.
 
 **Make these my defaults** starts every new document with the settings shown. Existing documents keep their look until you
 press **Use my defaults** in them.
+
+## Finding, and commands by name
+
+- **Ctrl+F** finds, **Ctrl+H** replaces; F3 and Shift+F3 go on. Footnotes, captions, names of theorems and code are searched
+  too, and formulas as LaTeX: `\alpha`, `x^2`. Hebrew is found with or without its vowels. Esc leaves the cursor at what was
+  found, also inside a formula. Replacing never breaks a formula: what would is left as it is, and counted.
+- **Ctrl+G** lists the headings, theorems, figures and labelled equations, to go to one.
+- **Ctrl+Shift+P** finds every command by its name, in any order of words: `para up`, `matrix`, `new page`. What can be done
+  with the table or box the cursor is in comes first.
+- **Alt+↑ and ↓** move a paragraph or an item of a list, Shift+Alt+↓ doubles it, Ctrl+Shift+K deletes it; Ctrl+\ clears the
+  formatting, Ctrl+Shift+U changes capitals, Ctrl+Shift+G counts words. F6 goes to the next formula, Ctrl+Alt+↓ to the next
+  heading. They are all in the **Edit** menu.
 
 ## LaTeX in Kern
 

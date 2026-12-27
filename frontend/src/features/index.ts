@@ -3,6 +3,7 @@ import type { Feature } from '../core/feature.ts';
 import { boxes } from './boxes.ts';
 import { code } from './code.ts';
 import { drawing } from './drawing.ts';
+import { editing } from './editing.ts';
 import { environments } from './environments.ts';
 import { figures } from './figures.ts';
 import { layout } from './layout.ts';
@@ -15,5 +16,5 @@ import { tables } from './tables.ts';
 import { text } from './text.ts';
 
 export const features: Feature[] = [
-  text, lists, math, code, boxes, environments, references, figures, tables, drawing, symbols, layout, notes,
+  text, lists, math, code, boxes, environments, references, figures, tables, drawing, symbols, layout, notes, editing,
 ];

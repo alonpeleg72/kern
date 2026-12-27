@@ -1,8 +1,9 @@
 // Puts the pieces together.
 import { Editor, Extension } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
+import { goToNext, isFormula } from './features/editing.ts';
 import { APP_NAME, type Defaults } from '../../shared/app.ts';
-import type { DocNode } from './core/feature.ts';
+import type { Action, DocNode } from './core/feature.ts';
 import { generate } from './core/generate.ts';
 import { defaults, fullPreamble, loadDefaults, newSettings, pickDefaults } from './core/defaults.ts';
 import { SETTING_FIELDS, defaultSettings } from './core/settings.ts';
@@ -15,7 +16,10 @@ import './fonts.css';
 import './style.css';
 import { openDialog, promptForm, toast } from './ui/dialog.ts';
 import { desktop } from './ui/desktop.ts';
+import { listenEverywhere, showCommands } from './ui/commands.ts';
 import { createDocuments } from './ui/documents.ts';
+import { createFindBar } from './ui/find-bar.ts';
+import { goTo } from './ui/go-to.ts';
 import { h, shortcutText } from './ui/dom.ts';
 import { createInspector } from './ui/inspector.ts';
 import { createLyxFiles } from './ui/lyx-files.ts';
@@ -31,7 +35,7 @@ customElements.define('math-field', MathField);
 try { loadDefaults(await desktop.defaults()); } catch (error) { toast(`Your defaults could not be read: ${(error as Error).message}`, 'error'); }
 Object.assign(state.settings, newSettings());
 
-const allActions = features.flatMap((feature) => [...(feature.toolbar ?? []), ...(feature.insert ?? [])]);
+const allActions = features.flatMap((feature) => [...(feature.toolbar ?? []), ...(feature.insert ?? []), ...(feature.commands ?? [])]);
 const Shortcuts = Extension.create({
   name: 'shortcuts', priority: 900,
   addKeyboardShortcuts() {
@@ -119,10 +123,34 @@ async function saveDefaults(changes: Partial<Defaults>): Promise<boolean> {
     return false;
   }
 }
-const lyxFiles = createLyxFiles(editor, allActions, saveDefaults, defaultsChanged);
+const findBar = createFindBar(editor);
+/** The text must be on screen for these. */
+const inEditor = (run: () => unknown) => () => { if (view === 'pages') setView('both'); void run(); };
+const nextFormula = (back: boolean) => inEditor(() => { goToNext(isFormula, back)(editor.state, editor.view.dispatch); if (!editor.isActive('mathInline') && !editor.isActive('mathBlock')) editor.view.focus(); });
+/** These work wherever the cursor is, also in a formula. */
+const everywhere: Action[] = [
+  { label: 'Find…', shortcut: 'Mod-f', run: inEditor(() => findBar.open(false)) },
+  // Cmd+H hides an app on a Mac.
+  { label: 'Find and replace…', shortcut: /Mac/.test(navigator.platform) ? undefined : 'Mod-h', run: inEditor(() => findBar.open(true)) },
+  { label: 'Find the next one', shortcut: 'F3', run: inEditor(() => findBar.step()) },
+  { label: 'Find the one before', shortcut: 'Shift-F3', run: inEditor(() => findBar.step(true)) },
+  { label: 'Go to…', shortcut: 'Mod-g', run: inEditor(() => goTo(editor)) },
+  { label: 'All commands…', shortcut: 'Mod-Shift-p', run: inEditor(() => showCommands(editor, everywhere.filter(({ label }) => label !== 'All commands…'), menuActions())) },
+  { label: 'Next formula', shortcut: 'F6', run: nextFormula(false) },
+  { label: 'Previous formula', shortcut: 'Shift-F6', run: nextFormula(true) },
+];
+const menuActions = (): Action[] => [
+  ...documents.menu.flat(),
+  { label: 'Document settings…', run: () => void editSettings() }, { label: 'Edit the bibliography…', run: () => void editBibliography() },
+  { label: 'Shortcuts', run: showHelp }, { label: 'LyX shortcuts and macros…', run: () => lyxFiles.show() },
+  ...Object.entries(VIEWS).map(([name, [label, key]]) => ({ label: `View: ${label.toLowerCase()}`, shortcut: key, run: () => setView(name as View) })),
+  { label: 'View: Typst source', run: () => viewButton.click() }, { label: 'Dark or light theme', run: () => themeButton.click() },
+];
+const lyxFiles = createLyxFiles(editor, [...allActions, ...everywhere], saveDefaults, defaultsChanged);
+listenEverywhere(everywhere, editor); // after the user's own LyX shortcuts, which come first
 const showHelp = () => void openDialog('Shortcuts', (close) => [h('p', {}, 'Used to your own LyX shortcuts? ',
   h('button', { type: 'button', onclick: () => { close(null); lyxFiles.show(); } }, 'Add your LyX files…')), h('table', { class: 'help' }, ...[
-  ...allActions.filter((action) => action.shortcut).map(({ label, shortcut }) => [label, shortcutText(shortcut)]),
+  ...[...everywhere, ...allActions].filter((action) => action.shortcut).map(({ label, shortcut }) => [label, shortcutText(shortcut)]),
   ...Object.values(VIEWS).map(([label, key]) => [`View: ${label.toLowerCase()}`, key]),
   ['Larger, smaller, normal size', ['+', '−', '0'].map((key) => `${shortcutText('Mod')}+${key}`).join('   ')], ['Larger or smaller with the mouse', `${shortcutText('Mod')}+wheel`],
   ...Object.entries(CHORDS).map(([code, [label]]) => [`In a formula: ${label.toLowerCase()}`, `Alt+M  ${code.replace(/^(Key|Digit)/, '').replace('Minus', '-')}`]),
@@ -183,11 +211,11 @@ function setColours(theme: string, pages: string) {
 setColours(localStorage.getItem('theme') === 'light' ? 'light' : 'dark', localStorage.getItem('dark-pages') === 'light' ? 'light' : 'dark');
 
 const desk = h('section', { class: 'desk' }, paper);
-const main = h('main', {}, desk, preview.element);
+const main = h('main', {}, desk, preview.element, findBar.element);
 document.querySelector('#app')!.append(
   h('header', { class: 'top' },
     h('img', { src: '/logo.png', alt: '' }), h('strong', {}, APP_NAME),
-    createMenu('File', [...documents.menu, [{ label: 'LyX shortcuts and macros…', run: lyxFiles.show }]], editor), createMenu('Insert', insertGroups(), editor),
+    createMenu('File', [...documents.menu, [{ label: 'LyX shortcuts and macros…', run: lyxFiles.show }]], editor), createMenu('Edit', [everywhere.slice(0, 2), everywhere.slice(4, 6), features.find(({ name }) => name === 'editing')!.commands!], editor), createMenu('Insert', insertGroups(), editor),
     h('button', { type: 'button', onclick: () => void editSettings() }, 'Document'),
     h('button', { type: 'button', onclick: () => void editBibliography() }, 'Bibliography'),
     h('button', { type: 'button', onclick: showHelp }, 'Shortcuts'),

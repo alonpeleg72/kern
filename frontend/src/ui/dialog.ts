@@ -5,7 +5,8 @@ import { createControl, type Control, type FieldValue } from './form.ts';
 /** Shows a modal; resolves with what `close` was given, or null if dismissed. */
 export function openDialog<T>(title: string, build: (close: (result: T | null) => void) => HTMLElement[], className = ''): Promise<T | null> {
   return new Promise((resolve) => {
-    const close = (result: T | null) => { answer = result; dialog.close(); };
+    // Answers at once. The event comes later, when the text has the keyboard again and the next key may be there already.
+    const close = (result: T | null) => { answer = result; dialog.close(); dialog.remove(); resolve(result); };
     let answer: T | null = null;
     const dialog = h('dialog', { class: className, onclose: () => { dialog.remove(); resolve(answer); } });
     dialog.append(

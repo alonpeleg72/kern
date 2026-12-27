@@ -19,7 +19,7 @@ const DELIMITERS = [['pmatrix', '( )'], ['bmatrix', '[ ]'], ['vmatrix', '| |'], 
 const slot = '\\placeholder{}';
 
 /** [button, tooltip, LaTeX or what to do]. #0 is the selection, #? an empty part. */
-const TEMPLATES: [string, string, string | ((field: MathField) => void)][] = [
+export const TEMPLATES: [string, string, string | ((field: MathField) => void)][] = [
   ['a⁄b', 'Fraction  /', (field) => field.fraction()], ['x²', 'Power  ^', (field) => field.toScript(true)], ['x₂', 'Index  _', (field) => field.toScript(false)],
   ['√', 'Root  \\sqrt', '\\sqrt{#0}'], ['ⁿ√', 'n-th root', '\\sqrt[#?]{#0}'],
   ['∑', 'Sum  \\sum', '\\sum_{#?}^{#?}'], ['∏', 'Product  \\prod', '\\prod_{#?}^{#?}'], ['∫', 'Integral  \\int', '\\int_{#?}^{#?}#?\\,\\mathrm{d}x'],

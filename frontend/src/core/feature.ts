@@ -87,6 +87,8 @@ export interface Feature {
   toolbar?: Action[];
   /** Entries of the Insert menu. */
   insert?: Action[];
+  /** In no menu: used by shortcut, or found by name with Ctrl+Shift+P. */
+  commands?: Action[];
 }
 
 /** Node attributes for a list of fields, stored as data-* so copy/paste keeps them. */

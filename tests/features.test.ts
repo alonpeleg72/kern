@@ -23,7 +23,7 @@ test('every node and mark of the editor can be typeset', () => {
 });
 
 test('shortcuts are unique', () => {
-  const all = features.flatMap((f) => [...(f.toolbar ?? []), ...(f.insert ?? [])]).flatMap((a) => a.shortcut ?? []);
+  const all = features.flatMap((f) => [...(f.toolbar ?? []), ...(f.insert ?? []), ...(f.commands ?? [])]).flatMap((a) => a.shortcut ?? []);
   expect(all.filter((s, i) => all.indexOf(s) !== i)).toEqual([]);
 });
 
